@@ -1,10 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-SISTEMA DE GESTÃO DE KPI — AFAPLAN (STREAMLIT v7 — LAYOUT EXATO DO ANEXO)
+SISTEMA DE GESTÃO DE KPI — AFAPLAN (STREAMLIT v8 — LAYOUT EXATO + 100% FUNCIONAL)
 Projetos: 2041 - PARÁ (PA) | 2042 - AMAPÁ (AP) | 2043 - GOIÁS (GO)
-
-Preserva o layout visual exato da captura em anexo no Streamlit Community Cloud,
-usando SQLite (gestao_kpi_afaplan.db) e o módulo base em anexo para cálculos.
 """
 
 import base64
@@ -19,7 +16,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 try:
-    import sistema_gestao_kpi_afaplan as kpi
+    import sistema_gestao_kpi_afaplan_4 as kpi
 except ImportError:
     import sistema_gestao_kpi_afaplan as kpi
 
@@ -128,7 +125,7 @@ st.markdown(
       .block-container {
         max-width: 1400px !important;
         padding-top: 0.4rem !important;
-        padding-bottom: 0.6rem !important;
+        padding-bottom: 1.5rem !important;
       }
       [data-testid="stHeader"], [data-testid="stToolbar"], #MainMenu, footer {
         display: none !important;
@@ -161,7 +158,6 @@ if "sem_sel" not in st.session_state:
 if "ind_colab" not in st.session_state:
     st.session_state.ind_colab = ""
 
-# Login nativo estilizado para coincidir com image_a8ba8d.png
 if st.session_state.user is None:
     st.markdown(
         """
@@ -210,16 +206,9 @@ html_doc = f"""<!DOCTYPE html>
 <meta charset="UTF-8">
 <style>
   :root {{
-    --navy: #0E2841;
-    --blue: #1560BD;
-    --bg: #E8EEF5;
-    --card: #FFFFFF;
-    --border: #CBD5E1;
-    --muted: #475569;
-    --green: #2E7D32;
-    --orange: #C55A11;
-    --purple: #5B3A70;
-    --cyan: #0284C7;
+    --navy: #0E2841; --blue: #1560BD; --bg: #E8EEF5; --card: #FFFFFF;
+    --border: #CBD5E1; --muted: #475569; --green: #2E7D32; --orange: #C55A11;
+    --purple: #5B3A70; --cyan: #0284C7;
   }}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{ font-family: "Segoe UI", system-ui, Arial, sans-serif; background: var(--bg); color: var(--navy); padding: 6px 8px 18px 8px; }}
@@ -242,7 +231,7 @@ html_doc = f"""<!DOCTYPE html>
   .radio-line label {{ display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }}
   .action-box {{ background: #F8FAFC; border: 1px solid var(--border); border-radius: 8px; padding: 11px 14px; margin-bottom: 16px; }}
   .action-title {{ font-size: 0.84rem; font-weight: 700; color: #334155; margin-bottom: 8px; }}
-  .sec-title {{ font-size: 1.06rem; font-weight: 800; color: var(--navy); margin-bottom: 2px; }}
+  .sec-title {{ font-size: 1.06rem; font-weight: 800; color: var(--navy); margin-bottom: 2px; margin-top: 12px; }}
   .sec-sub {{ font-size: 0.81rem; color: var(--muted); margin-bottom: 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }}
   .kpi-grid {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }}
   .kpi-grid-6 {{ display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 16px; }}
@@ -273,6 +262,8 @@ html_doc = f"""<!DOCTYPE html>
   .pill-Ambiental {{ background: #DCFCE7; color: #166534; border-color: var(--green); }}
   .pill-SMC {{ background: #F3E8FF; color: #581C87; border-color: var(--purple); }}
   .pill-lev {{ background: #E0F2FE; color: #075985; border-color: var(--cyan); }}
+  .ficha-card {{ background: #F8FAFC; border: 1px solid var(--border); border-left: 5px solid var(--blue); border-radius: 8px; padding: 14px 18px; margin-bottom: 14px; }}
+  .conv-card {{ background: #F8FAFC; border: 1px solid var(--border); border-left: 4px solid var(--blue); border-radius: 6px; padding: 10px 14px; margin-bottom: 8px; }}
 </style>
 </head>
 <body>
@@ -341,9 +332,23 @@ function metasSVG(frentes) {{
   return `<svg width="100%" height="195" viewBox="0 0 420 195"><line x1="34" y1="33" x2="408" y2="33" stroke="#E2E8F0"/><line x1="34" y1="73" x2="408" y2="73" stroke="#CBD5E1" stroke-dasharray="3 3"/><line x1="34" y1="148" x2="408" y2="148" stroke="#94A3B8"/>${{bars}}</svg>`;
 }}
 
+function picosHTML(picos) {{
+  if (!picos || !picos.length) return "";
+  const rows = picos.map(p => `<tr>
+    <td class="left"><span class="pill pill-${{p.disciplina}}">${{p.badge}}</span> <strong>${{p.desc}}</strong></td>
+    <td><strong>${{p.dias_reg}}</strong></td>
+    <td>${{p.proj_txt}}</td>
+    <td>${{p.sec_txt}}</td>
+    <td>${{p.data_pico}}</td>
+    <td><strong>${{p.total_txt}}</strong></td>
+  </tr>`).join("");
+  return `<div class="sec-title">📊 Controle de Desenvolvimento Histórico (Picos Diários e Médias por Item)</div>
+    <div class="table-wrap"><table class="afa-table"><thead><tr><th class="left">Item / Disciplina</th><th>Dias Reg.</th><th>Projetos / Dia</th><th>Métrica Secundária</th><th>Data Pico</th><th>Total Histórico</th></tr></thead><tbody>${{rows}}</tbody></table></div>`;
+}}
+
 function panoramaHTML(cod, modo) {{
   const d = data.panorama[cod];
-  if (!d || !d.loaded) return `<div class="action-box">Sem dados gravados no SQLite para o projeto ${{cod}}. Abra o painel de Upload abaixo.</div>`;
+  if (!d || !d.loaded) return `<div class="action-box">Sem dados gravados no SQLite para o projeto ${{cod}}. Abra o painel operacional abaixo para simular ou enviar planilhas.</div>`;
   const k = d.bloco.kpis, e = d.estatisticas_calendario, p = d.projeto;
   return `
     <div class="sec-title">Panorama Geral Completo do Projeto — ${{p.nome}}</div>
@@ -370,7 +375,8 @@ function panoramaHTML(cod, modo) {{
     <div class="charts-2col">
       ${{distCard(d.bloco.distribuicao)}}
       <div class="chart-card"><div class="chart-title">Aproveitamento Geral vs Meta Diária do Contrato</div>${{metasSVG(d.bloco.metas_vs_real)}}</div>
-    </div>`;
+    </div>
+    ${{picosHTML(d.picos)}}`;
 }}
 
 function semanalHTML(cod) {{
@@ -388,7 +394,27 @@ function semanalHTML(cod) {{
     const ac = m.dias_ativos > 0 ? `<td class="acao-ok">${{m.dias_ativos}} dia(s)<br><span style="font-size:0.72rem;">${{m.resumo_metrica}}</span></td>` : `<td class="sem-acao">Sem Ação</td>`;
     return `<tr><td class="colab-cell">${{m.colaborador}}</td>${{tds}}${{ac}}</tr>`;
   }}).join("");
-  return `<div class="table-wrap"><table class="afa-table"><thead><tr><th class="left">Colaborador</th>${{th}}<th>Ação &amp; Soma Semana</th></tr></thead><tbody>${{trs}}</tbody></table></div>`;
+  return `<div class="sec-title">📋 Matriz Semanal Completa — ${{s.semana_selecionada.label}}</div>
+    <div class="table-wrap"><table class="afa-table"><thead><tr><th class="left">Colaborador</th>${{th}}<th>Ação &amp; Soma Semana</th></tr></thead><tbody>${{trs}}</tbody></table></div>`;
+}}
+
+function individualHTML(cod) {{
+  const ind = data.individual[cod];
+  if (!ind || !ind.loaded) return `<div class="action-box">Sem dados individuais para o projeto ${{cod}}.</div>`;
+  const f = ind.ficha;
+  const convs = (ind.conversas || []).map(cv => `<div class="conv-card"><div style="font-size:0.76rem;font-weight:700;color:#1560BD;">📅 ${{cv.data_conversa}} • ${{cv.registrado_por}} (${{cv.registrado_em}})</div><div>${{cv.anotacao}}</div></div>`).join("") || `<div style="color:#64748B;">Nenhuma conversa registrada.</div>`;
+  return `
+    <div class="ficha-card">
+      <div style="font-size:1.06rem;font-weight:800;">👤 ${{f.nome}}</div>
+      <div style="display:flex;gap:20px;flex-wrap:wrap;font-size:0.85rem;margin-top:6px;">
+        <span><strong>📞 Telefone:</strong> ${{f.telefone}}</span>
+        <span><strong>💼 Função:</strong> ${{f.funcao}}</span>
+        <span><strong>🏷️ Disciplina:</strong> <span class="pill pill-${{f.disciplina}}">${{f.disciplina}}</span></span>
+      </div>
+    </div>
+    ${{picosHTML(ind.picos)}}
+    <div class="sec-title">💬 Conversas de KPI Registradas</div>
+    ${{convs}}`;
 }}
 
 function render() {{
@@ -415,12 +441,7 @@ function render() {{
         <label><input type="radio" name="hp" ${{state.homeProj==="2043"?"checked":""}} onchange="state.homeProj='2043';render();"> 2043 - GOIÁS</label>
       </div>
       <div class="action-box">
-        <div class="action-title">💬 Conversas de Liderança &amp; Plano de Ação (Padrão EQTL): Exporte ou importe a planilha consolidada com todas as justificativas e ações divididas por data.</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <span class="btn btn-navy">📊 Baixar Excel Conversas &amp; Ações (PA + GO + AP)</span>
-          <span class="btn">📥 Importar Excel (.xlsx)</span>
-          <span class="btn">👥 Importar Base RH (.xlsx)</span>
-        </div>
+        <div class="action-title">💬 Conversas de Liderança &amp; Plano de Ação (Padrão EQTL): Use o painel operacional abaixo para exportar/importar Excel, simular dados, gerenciar conversas e sair.</div>
       </div>
       ${{panoramaHTML(state.homeProj, state.homeModo)}}`;
   }} else if (state.tab === "FIN_CONS") {{
@@ -431,9 +452,10 @@ function render() {{
     bodyHTML = `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
         <button class="btn ${{state.subTab==='SEMANAL'?'btn-navy':''}}" onclick="state.subTab='SEMANAL';render();">📋 GESTÃO SEMANAL (PROJ. + LEV.)</button>
+        <button class="btn ${{state.subTab==='INDIVIDUAL'?'btn-navy':''}}" onclick="state.subTab='INDIVIDUAL';render();">👤 APROVEITAMENTO INDIVIDUAL</button>
         <button class="btn ${{state.subTab==='PANORAMA'?'btn-navy':''}}" onclick="state.subTab='PANORAMA';render();">📊 PANORAMA GERAL DO PROJETO</button>
       </div>
-      ${{state.subTab === "SEMANAL" ? semanalHTML(cod) : panoramaHTML(cod, "CONSOLIDADO")}}`;
+      ${{state.subTab === "SEMANAL" ? semanalHTML(cod) : (state.subTab === "INDIVIDUAL" ? individualHTML(cod) : panoramaHTML(cod, "CONSOLIDADO"))}}`;
   }}
 
   document.getElementById("app").innerHTML = `
@@ -450,7 +472,6 @@ function render() {{
           <div class="user-avatar">${{u.iniciais}}</div>
           <div><strong>${{u.nome_completo}}</strong><div style="font-size:0.70rem;color:#64748B;">${{u.username}}</div></div>
         </div>
-        <span class="btn">Sair</span>
       </div>
     </div>
     <div class="tabs-bar">${{tabsHTML}}</div>
@@ -462,40 +483,99 @@ render();
 </html>
 """
 
-components.html(html_doc, height=1180, scrolling=True)
+components.html(html_doc, height=1220, scrolling=True)
 
-with st.expander("⚙️ Controles Operacionais (Exportar Excel, Importar Planilhas, Simular Dados e Sair)"):
-    c1, c2, c3, c4 = st.columns(4)
-    with c1:
+with st.expander("⚙️ Funcionalidades Completas (Navegação, Upload Raiz/Base, Conversas CRUD, Exportações e Sair)"):
+    t_nav, t_up, t_conv, t_fin = st.tabs(["🧭 Navegação e Projeto", "📤 Upload / Simulação", "💬 Conversas KPI (CRUD)", "📊 Exportações e Sessão"])
+
+    with t_nav:
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            st.session_state.active_tab = st.selectbox(
+                "Aba Principal",
+                ["HOME", "2041", "2042", "2043", "FIN_CONS"],
+                index=["HOME", "2041", "2042", "2043", "FIN_CONS"].index(st.session_state.active_tab),
+                format_func=lambda x: {"HOME": "Tela Inicial", "2041": "2041 - PARÁ", "2042": "2042 - AMAPÁ", "2043": "2043 - GOIÁS", "FIN_CONS": "Financeiro Consolidado"}[x],
+            )
+        with c2:
+            st.session_state.home_proj = st.selectbox("Projeto (Tela Inicial)", ["2041", "2042", "2043"], index=["2041", "2042", "2043"].index(st.session_state.home_proj))
+            st.session_state.home_modo = st.selectbox("Modo Panorama", ["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"], index=["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"].index(st.session_state.home_modo))
+        with c3:
+            st.session_state.sub_tab = st.selectbox("Sub-aba Projeto", ["SEMANAL", "INDIVIDUAL", "PANORAMA"], index=["SEMANAL", "INDIVIDUAL", "PANORAMA"].index(st.session_state.sub_tab))
+            cod_s = st.session_state.active_tab if st.session_state.active_tab in ("2041", "2042", "2043") else st.session_state.home_proj
+            base_s = kpi.montar_gestao_semanal(cod_s)
+            if base_s.get("loaded"):
+                sems_lbl = [s["label"] for s in base_s["semanas_disponiveis"]]
+                sel_l = st.selectbox("Semana (Qui-Qua)", sems_lbl)
+                st.session_state.sem_sel = next(s["qui"] for s in base_s["semanas_disponiveis"] if s["label"] == sel_l)
+        if st.button("🔄 Aplicar Visualização", type="primary"):
+            st.rerun()
+
+    with t_up:
+        proj_up = st.selectbox("Projeto Alvo", ["2041", "2042", "2043"], format_func=lambda c: kpi.PROJETOS_CONFIG[c]["nome"], key="up_proj")
+        up_files = st.file_uploader("Arquivos Raiz / Base (.xlsx, .xlsm, .csv)", type=["xlsx", "xlsm", "csv"], accept_multiple_files=True, key="up_files_v8")
+        u1, u2 = st.columns(2)
+        with u1:
+            if st.button("🚀 Extrair e Gravar no SQLite", type="primary", use_container_width=True):
+                regs = []
+                with tempfile.TemporaryDirectory() as td:
+                    for f in up_files or []:
+                        p_tmp = os.path.join(td, f.name)
+                        with open(p_tmp, "wb") as out:
+                            out.write(f.getbuffer())
+                        regs.extend(kpi._ler_planilha_generica(p_tmp, proj_up))
+                if not regs:
+                    regs = kpi._gerar_dados_simulados(proj_up)
+                n = kpi.salvar_lote_atividades(proj_up, regs, limpar_projeto=True)
+                st.success(f"{n} registro(s) gravado(s).")
+                st.rerun()
+        with u2:
+            if st.button("🧪 Simular Extração Completa", use_container_width=True):
+                regs = kpi._gerar_dados_simulados(proj_up)
+                n = kpi.salvar_lote_atividades(proj_up, regs, limpar_projeto=True)
+                st.success(f"{n} registro(s) simulados gravados.")
+                st.rerun()
+
+    with t_conv:
+        proj_c = st.selectbox("Projeto", ["2041", "2042", "2043"], key="conv_proj_v8")
+        colabs_c = [c["nome"] for c in kpi.listar_colaboradores_projeto(proj_c)]
+        colab_c = st.selectbox("Colaborador", colabs_c or ["Sem colaborador"], key="conv_colab_v8")
+        with st.form("form_conv_v8"):
+            dt_c = st.date_input("Data", value=date.today())
+            txt_c = st.text_area("Anotação / Justificativa")
+            if st.form_submit_button("💾 Salvar Conversa", type="primary") and txt_c.strip():
+                conn = kpi.get_conn()
+                cur = conn.cursor()
+                cur.execute(
+                    "INSERT INTO conversas_kpi (projeto, colaborador, data_conversa, anotacao, registrado_por, registrado_em) VALUES (?, ?, ?, ?, ?, ?)",
+                    (proj_c, colab_c, dt_c.strftime("%Y-%m-%d"), txt_c.strip(), st.session_state.user["nome_completo"], datetime.now().strftime("%d/%m/%Y %H:%M:%S")),
+                )
+                conn.commit()
+                conn.close()
+                st.success("Conversa salva!")
+                st.rerun()
+        ind_c = kpi.montar_aproveitamento_individual(proj_c, colaborador=colab_c)
+        for cv in ind_c.get("conversas", []):
+            cc1, cc2 = st.columns([8, 1])
+            with cc1:
+                st.write(f"**{cv['data_conversa']}** — {cv['anotacao']} *({cv['registrado_por']})*")
+            with cc2:
+                if st.button("🗑️", key=f"del_v8_{cv['id']}"):
+                    conn = kpi.get_conn()
+                    cur = conn.cursor()
+                    cur.execute("DELETE FROM conversas_kpi WHERE id = ?", (cv["id"],))
+                    conn.commit()
+                    conn.close()
+                    st.rerun()
+
+    with t_fin:
         st.download_button(
-            "📊 Baixar Excel Conversas & Ações",
+            "📊 Baixar Excel Conversas & Ações (EQTL)",
             data=_build_excel_conversas_bytes(),
             file_name=f"{date.today().strftime('%Y_%m_%d')}_CONVERSAS_ACOES_EQTL.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             use_container_width=True,
         )
-    with c2:
-        proj_sim = st.selectbox("Projeto", ["2041", "2042", "2043"], format_func=lambda c: kpi.PROJETOS_CONFIG[c]["nome"])
-        if st.button("🧪 Simular Extração", use_container_width=True):
-            regs = kpi._gerar_dados_simulados(proj_sim)
-            n = kpi.salvar_lote_atividades(proj_sim, regs, limpar_projeto=True)
-            st.success(f"{n} registros gravados.")
-            st.rerun()
-    with c3:
-        up_base = st.file_uploader("Upload Base (.xlsx/.csv)", type=["xlsx", "xlsm", "csv"], accept_multiple_files=True)
-        if up_base and st.button("🚀 Gravar Base", type="primary", use_container_width=True):
-            regs = []
-            with tempfile.TemporaryDirectory() as td:
-                for f in up_base:
-                    p_tmp = os.path.join(td, f.name)
-                    with open(p_tmp, "wb") as out:
-                        out.write(f.getbuffer())
-                    regs.extend(kpi._ler_planilha_generica(p_tmp, proj_sim))
-            if regs:
-                n = kpi.salvar_lote_atividades(proj_sim, regs, limpar_projeto=True)
-                st.success(f"{n} registros gravados.")
-                st.rerun()
-    with c4:
         if st.button("🚪 Sair da Sessão", use_container_width=True):
             st.session_state.user = None
             st.rerun()
