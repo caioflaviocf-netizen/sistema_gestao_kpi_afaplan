@@ -1,19 +1,19 @@
 # -*- coding: utf-8 -*-
 """
-SISTEMA DE GESTÃO DE KPI — AFAPLAN (STREAMLIT — LAYOUT FIDEDIGNO AO ANEXO)
+SISTEMA DE GESTÃO DE KPI — AFAPLAN (STREAMLIT v10 — FIDEDIGNO AO VS CODE / ANEXOS)
 Projetos: 2041 - PARÁ (PA) | 2042 - AMAPÁ (AP) | 2043 - GOIÁS (GO)
 
-Compatível com Streamlit Community Cloud e VS Code, reaproveitando o motor SQLite,
-regras de feriados, metas, picos, extração e exportação do arquivo em anexo.
+Reproduz detalhadamente o layout das capturas (login com cabeçalho navy, banner,
+abas em pasta, sub-abas sem quebra de linha, tela de upload com checkboxes/Data Ref.,
+gestão semanal com linha/rosca/barras, panorama geral e módulo financeiro com
+gráfico mensal Meta vs Real, valores unitários e parâmetros de meta mínima).
 """
 
 import html
 import io
 import os
-import shutil
 import tempfile
-import zipfile
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 import pandas as pd
 import streamlit as st
 
@@ -40,6 +40,29 @@ CORES_DISC = {
 @st.cache_resource
 def _bootstrap_db():
     kpi.init_db()
+    conn = kpi.get_conn()
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS parametros_financeiros (
+            projeto TEXT PRIMARY KEY,
+            proj_dia REAL NOT NULL DEFAULT 4.5,
+            postes_dia REAL NOT NULL DEFAULT 30.0,
+            vlr_ref_proj REAL NOT NULL DEFAULT 0.0,
+            vlr_ref_poste REAL NOT NULL DEFAULT 0.0,
+            atualizado_em TEXT NOT NULL DEFAULT ''
+        )
+    """)
+    for cod, cfg in kpi.PROJETOS_CONFIG.items():
+        cur.execute(
+            """
+            INSERT OR IGNORE INTO parametros_financeiros
+                (projeto, proj_dia, postes_dia, vlr_ref_proj, vlr_ref_poste, atualizado_em)
+            VALUES (?, ?, ?, 0.0, 0.0, ?)
+            """,
+            (cod, cfg["metas"]["Projetos"], cfg["metas"]["Fiscalização"], datetime.now().strftime("%d/%m/%Y %H:%M")),
+        )
+    conn.commit()
+    conn.close()
     return True
 
 
@@ -52,6 +75,11 @@ def _fmt_int(n):
 
 def _fmt_dec(n, c=1):
     s = f"{float(n or 0):,.{c}f}"
+    return s.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _fmt_brl(v):
+    s = f"R$ {float(v or 0):,.2f}"
     return s.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
@@ -78,6 +106,38 @@ def _autenticar(username: str, senha: str):
     return dict(row) if row else None
 
 
+def _carregar_param_fin(cod: str):
+    conn = kpi.get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM parametros_financeiros WHERE projeto = ?", (cod,))
+    row = cur.fetchone()
+    conn.close()
+    if row:
+        return dict(row)
+    cfg = kpi.PROJETOS_CONFIG[cod]
+    return {"projeto": cod, "proj_dia": cfg["metas"]["Projetos"], "postes_dia": cfg["metas"]["Fiscalização"], "vlr_ref_proj": 0.0, "vlr_ref_poste": 0.0}
+
+
+def _salvar_param_fin(cod: str, proj_dia: float, postes_dia: float, vlr_proj: float, vlr_poste: float):
+    conn = kpi.get_conn()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        INSERT INTO parametros_financeiros (projeto, proj_dia, postes_dia, vlr_ref_proj, vlr_ref_poste, atualizado_em)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(projeto) DO UPDATE SET
+            proj_dia = excluded.proj_dia,
+            postes_dia = excluded.postes_dia,
+            vlr_ref_proj = excluded.vlr_ref_proj,
+            vlr_ref_poste = excluded.vlr_ref_poste,
+            atualizado_em = excluded.atualizado_em
+        """,
+        (cod, proj_dia, postes_dia, vlr_proj, vlr_poste, datetime.now().strftime("%d/%m/%Y %H:%M")),
+    )
+    conn.commit()
+    conn.close()
+
+
 def _inject_css():
     st.markdown(
         """
@@ -87,17 +147,49 @@ def _inject_css():
             color: #0E2841 !important;
             font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
           }
-          .block-container { max-width: 1360px !important; padding-top: 0.7rem !important; padding-bottom: 2.5rem !important; }
-          [data-testid="stHeader"], [data-testid="stToolbar"], #MainMenu, footer { display: none !important; }
+          .block-container {
+            max-width: 1380px !important;
+            padding-top: 0.65rem !important;
+            padding-bottom: 2.5rem !important;
+          }
+          [data-testid="stHeader"], [data-testid="stToolbar"], #MainMenu, footer {
+            display: none !important;
+          }
           label, .stRadio label, .stRadio div[role="radiogroup"] label,
           .stRadio div[role="radiogroup"] label p, .stRadio div[role="radiogroup"] label span,
           [data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label {
-            color: #0E2841 !important; font-weight: 700 !important;
+            color: #0E2841 !important;
+            font-weight: 700 !important;
           }
+
+          /* Login card fiel ao image_a76c31.png */
+          .login-card-top {
+            max-width: 440px;
+            margin: 34px auto 0 auto;
+            background: #0E2841;
+            color: #FFFFFF;
+            border-radius: 10px 10px 0 0;
+            padding: 24px 24px 20px 24px;
+            text-align: center;
+            box-shadow: 0 8px 24px rgba(14,40,65,0.12);
+          }
+          .login-card-top h2 {
+            color: #FFFFFF !important;
+            font-size: 1.16rem;
+            font-weight: 800;
+            margin: 10px 0 4px 0;
+          }
+          .login-card-top p {
+            color: #CBD5E1 !important;
+            font-size: 0.82rem;
+            margin: 0;
+          }
+
+          /* Banner superior */
           .top-banner {
             display: flex; align-items: center; justify-content: space-between;
-            background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px 8px 0 0;
-            padding: 10px 22px; gap: 12px; flex-wrap: wrap;
+            background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px;
+            padding: 10px 22px; gap: 12px; flex-wrap: wrap; margin-bottom: 6px;
           }
           .brand-area { display: flex; align-items: center; gap: 20px; }
           .banner-title { font-size: 1.16rem; font-weight: 800; color: #0E2841; }
@@ -109,21 +201,46 @@ def _inject_css():
             width: 28px; height: 28px; border-radius: 50%; background: #0E2841; color: #FFFFFF;
             display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.76rem;
           }
-          .main-shell {
-            background: #FFFFFF; border: 1px solid #CBD5E1; border-top: 3px solid #0E2841;
-            border-radius: 0 0 8px 8px; padding: 16px 22px 22px 22px;
+
+          /* Barra de abas estilo pasta */
+          .tabs-bar-wrap {
+            background: #E2E8F0;
+            border: 1px solid #CBD5E1;
+            border-bottom: 3px solid #0E2841;
+            border-radius: 8px 8px 0 0;
+            padding: 8px 12px 0 12px;
           }
+          .main-shell {
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-top: none;
+            border-radius: 0 0 8px 8px;
+            padding: 16px 22px 22px 22px;
+            box-shadow: 0 2px 8px rgba(14,40,65,0.06);
+          }
+
+          /* Sub-abas em linha única compacta */
           div.stButton > button, div.stDownloadButton > button {
-            border-radius: 6px !important; font-weight: 700 !important;
-            border: 1px solid #CBD5E1 !important; background-color: #FFFFFF !important;
-            color: #0E2841 !important; white-space: nowrap !important;
+            border-radius: 6px !important;
+            font-weight: 700 !important;
+            border: 1px solid #CBD5E1 !important;
+            background-color: #FFFFFF !important;
+            color: #0E2841 !important;
+            white-space: nowrap !important;
+            font-size: 0.80rem !important;
+            padding: 0.35rem 0.65rem !important;
           }
           div.stButton > button[kind="primary"] {
-            background-color: #0E2841 !important; border-color: #0E2841 !important; color: #FFFFFF !important;
+            background-color: #0E2841 !important;
+            border-color: #0E2841 !important;
+            color: #FFFFFF !important;
           }
           div.stDownloadButton > button {
-            background-color: #1560BD !important; border-color: #1560BD !important; color: #FFFFFF !important;
+            background-color: #0E2841 !important;
+            border-color: #0E2841 !important;
+            color: #FFFFFF !important;
           }
+
           .sec-title { font-size: 1.05rem; font-weight: 800; color: #0E2841; margin: 10px 0 2px 0; }
           .sec-sub { font-size: 0.82rem; color: #475569; margin-bottom: 12px; }
           .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
@@ -139,6 +256,16 @@ def _inject_css():
           .dist-bar-bg { flex: 1; height: 11px; background: #E2E8F0; border-radius: 6px; overflow: hidden; }
           .dist-bar-fill { height: 100%; border-radius: 6px; }
           .badge-aprov { padding: 2px 8px; border-radius: 10px; font-size: 0.72rem; font-weight: 800; color: #FFFFFF; white-space: nowrap; }
+
+          .upload-card {
+            background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px;
+            padding: 12px 14px; margin-bottom: 10px;
+          }
+          .upload-card-title { font-size: 0.84rem; font-weight: 800; color: #0E2841; margin-bottom: 6px; }
+          .fin-box {
+            background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px;
+            padding: 14px 16px; margin-bottom: 14px;
+          }
           .table-wrap { width: 100%; overflow-x: auto; border: 1px solid #CBD5E1; border-radius: 8px; margin-bottom: 16px; }
           table.afa-table { width: 100%; border-collapse: collapse; font-size: 0.81rem; background: #FFFFFF; }
           table.afa-table thead th { background: #0E2841; color: #FFFFFF; font-weight: 700; padding: 8px 6px; border: 1px solid #1E3A5F; text-align: center; white-space: nowrap; }
@@ -159,7 +286,6 @@ def _inject_css():
           .ficha-card { background: #F8FAFC; border: 1px solid #CBD5E1; border-left: 5px solid #1560BD; border-radius: 8px; padding: 14px 18px; margin-bottom: 12px; }
           .ind-bar { background: #0E2841; color: #FFFFFF; padding: 9px 15px; border-radius: 8px 8px 0 0; display: flex; justify-content: space-between; font-weight: 700; font-size: 0.92rem; }
           .conv-card { background: #F8FAFC; border: 1px solid #CBD5E1; border-left: 4px solid #1560BD; border-radius: 6px; padding: 10px 14px; margin-bottom: 8px; }
-          .save-box { background: #EFF6FF; border: 2px solid #1560BD; border-radius: 8px; padding: 16px 20px; margin-top: 14px; }
           @media (max-width: 1000px) {
             .kpi-grid, .kpi-grid-6 { grid-template-columns: repeat(2, 1fr); }
             .charts-2col { grid-template-columns: 1fr; }
@@ -339,6 +465,147 @@ def _build_matriz_semanal_html(sem_data):
     return f'<div class="table-wrap"><table class="afa-table"><thead><tr><th class="left">Colaborador ({sem_data["projeto"]["uf"]})</th>{th_dias}<th>Ação &amp; Soma Semana<br>(Proj. + Lev.)</th></tr></thead><tbody>{"".join(trs)}</tbody></table></div>'
 
 
+def _build_fin_chart_svg(df_p: pd.DataFrame, param: dict):
+    if df_p.empty:
+        return '<div style="color:#64748B; padding:12px;">Sem dados para o gráfico mensal.</div>'
+    df_w = df_p.copy()
+    df_w["mes"] = df_w["data_dt"].dt.strftime("%Y-%m")
+    meses = sorted(df_w["mes"].dropna().unique())[-10:]
+    if not meses:
+        return ""
+    vlr_ref = float(param.get("vlr_ref_proj") or 0.0)
+    vlr_post = float(param.get("vlr_ref_poste") or 0.0)
+    fator_rec = (vlr_ref if vlr_ref > 0 else 120.0)
+    fator_meta = (float(param.get("proj_dia") or 4.5) * 24.0)
+
+    bars = []
+    max_val = 1.0
+    series = []
+    for m in meses:
+        sub = df_w[df_w["mes"] == m]
+        colabs_m = max(1, int(sub["colaborador"].nunique()))
+        dias_m = max(1, int(sub["data"].nunique()))
+        proj_m = float(sub["qtd_projetos"].sum())
+        post_m = float(sub["qtd_postes"].sum())
+        arrec = proj_m * fator_rec + (post_m * vlr_post if vlr_post > 0 else 0.0)
+        meta_est = colabs_m * dias_m * fator_meta
+        ok = arrec >= meta_est
+        series.append((m, colabs_m, dias_m, arrec, meta_est, ok))
+        max_val = max(max_val, arrec, meta_est)
+
+    w = 920
+    for i, (m, colabs_m, dias_m, arrec, meta_est, ok) in enumerate(series):
+        x0 = 40 + i * 86
+        h_meta = max(12.0, (meta_est / max_val) * 145.0)
+        h_arr = max(8.0, (arrec / max_val) * 145.0)
+        y_meta = 175.0 - h_meta
+        y_arr = 175.0 - h_arr
+        cor_arr = "#2E7D32" if ok else "#C55A11"
+        lbl_arr = "OK" if ok else "!"
+        bars.append(
+            f'<rect x="{x0}" y="{y_meta:.1f}" width="26" height="{h_meta:.1f}" rx="3" fill="#94A3B8"/>'
+            f'<text x="{x0+13}" y="{y_meta-5:.1f}" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">Meta</text>'
+            f'<rect x="{x0+30}" y="{y_arr:.1f}" width="26" height="{h_arr:.1f}" rx="3" fill="{cor_arr}"/>'
+            f'<text x="{x0+43}" y="{y_arr-5:.1f}" text-anchor="middle" font-size="9.5" font-weight="800" fill="{cor_arr}">{lbl_arr}</text>'
+            f'<text x="{x0+28}" y="191" text-anchor="middle" font-size="10" font-weight="800" fill="#0E2841">{m}</text>'
+            f'<text x="{x0+28}" y="204" text-anchor="middle" font-size="8.5" fill="#64748B">{colabs_m} colab. • {dias_m}d</text>'
+        )
+    return (
+        f'<div class="fin-box">'
+        f'<div style="font-size:0.92rem;font-weight:800;color:#0E2841;margin-bottom:4px;">📈 Arrecadação Mensal vs Meta Estimada (por Colaborador, Projetos e Postes)</div>'
+        f'<div style="font-size:0.78rem;color:#475569;margin-bottom:8px;">'
+        f'<span style="color:#64748B;font-weight:700;">■ Meta Estimada (Colab. × Dias × Proj./Postes)</span> &nbsp;&nbsp;'
+        f'<span style="color:#2E7D32;font-weight:700;">■ Arrecadação (Meta Alcançada)</span> &nbsp;&nbsp;'
+        f'<span style="color:#C55A11;font-weight:700;">■ Arrecadação (Abaixo da Meta)</span></div>'
+        f'<svg width="100%" height="215" viewBox="0 0 {w} 215">'
+        f'<line x1="25" y1="175" x2="{w-15}" y2="175" stroke="#94A3B8"/>'
+        f'{"".join(bars)}</svg></div>'
+    )
+
+
+def _render_modulo_financeiro(cod_inicial: str):
+    proj_fin = st.radio(
+        "Projeto:", ["2041", "2042", "2043"], horizontal=True,
+        index=["2041", "2042", "2043"].index(cod_inicial),
+        key="fin_proj_radio",
+    )
+    cfg = kpi.PROJETOS_CONFIG[proj_fin]
+    df_p = kpi.carregar_df_projeto(proj_fin)
+    param = _carregar_param_fin(proj_fin)
+
+    meses_disp = sorted(df_p["data_dt"].dropna().dt.strftime("%Y-%m").unique(), reverse=True) if not df_p.empty else ["2026-12"]
+    c_tit, c_mes, c_disc, c_exp = st.columns([5.2, 1.4, 1.4, 1.5])
+    with c_tit:
+        n_col = int(df_p["colaborador"].nunique()) if not df_p.empty else 0
+        st.markdown(
+            f'<div class="sec-title">💰 Módulo Financeiro — {cfg["nome"]} (Mês: {meses_disp[0]} • {n_col} colab. ativos)</div>'
+            f'<div class="sec-sub">Comparativo com mês anterior, metas por colaborador (projetos/postes) e detalhamento de custos.</div>',
+            unsafe_allow_html=True,
+        )
+    with c_mes:
+        mes_sel = st.selectbox("Mês", meses_disp, label_visibility="collapsed", key="fin_mes_sel")
+    with c_disc:
+        disc_sel = st.selectbox("Disciplina", ["TODAS"] + kpi.DISCIPLINAS_PADRAO, label_visibility="collapsed", key="fin_disc_sel")
+    with c_exp:
+        df_exp = df_p if not df_p.empty else pd.DataFrame(columns=["projeto", "data", "colaborador", "disciplina", "qtd_projetos", "qtd_postes"])
+        buf_e = io.BytesIO()
+        with pd.ExcelWriter(buf_e, engine="openpyxl") as writer:
+            df_exp.drop(columns=["data_dt"], errors="ignore").to_excel(writer, sheet_name="FINANCEIRO", index=False)
+        st.download_button("⬇️ Exportar .xlsx", data=buf_e.getvalue(), file_name=f"{date.today().strftime('%Y_%m_%d')}_FINANCEIRO_{proj_fin}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
+
+    df_m = df_p[df_p["data_dt"].dt.strftime("%Y-%m") == mes_sel] if not df_p.empty else pd.DataFrame()
+    if disc_sel != "TODAS" and not df_m.empty:
+        df_m = df_m[df_m["disciplina"] == disc_sel]
+
+    proj_m = float(df_m["qtd_projetos"].sum()) if not df_m.empty else 0.0
+    post_m = float(df_m["qtd_postes"].sum()) if not df_m.empty else 0.0
+    dias_m = int(df_m["data"].nunique()) if not df_m.empty else 0
+    col_m = int(df_m["colaborador"].nunique()) if not df_m.empty else 0
+
+    vlr_ref = float(param.get("vlr_ref_proj") or 0.0)
+    vlr_post = float(param.get("vlr_ref_poste") or 0.0)
+    arrec_atual = proj_m * (vlr_ref if vlr_ref > 0 else 120.0) + post_m * vlr_post
+    meta_est = col_m * max(1, dias_m) * float(param.get("proj_dia") or 4.5) * 24.0
+    saldo = arrec_atual - meta_est
+    ating = (arrec_atual / meta_est * 100.0) if meta_est > 0 else 100.0
+
+    st.markdown(
+        f'<div class="kpi-grid">'
+        f'<div class="kpi-card"><div class="k-lbl">Arrecadação Atual</div><div class="k-val">{_fmt_brl(arrec_atual)}</div><div class="k-sub">{dias_m} dias ativos no mês</div></div>'
+        f'<div class="kpi-card"><div class="k-lbl">Meta Estimada (Mês)</div><div class="k-val">{_fmt_brl(meta_est)}</div><div class="k-sub">Atingimento: {_fmt_dec(ating,1)}%</div></div>'
+        f'<div class="kpi-card"><div class="k-lbl">Saldo vs Meta</div><div class="k-val" style="color:{"#2E7D32" if saldo>=0 else "#C55A11"};">{_fmt_brl(saldo)}</div><div class="k-sub">{"✔ Meta Alcançada" if saldo>=0 else "⚠ Abaixo da Meta"}</div></div>'
+        f'<div class="kpi-card"><div class="k-lbl">Margem (Receita - Custo)</div><div class="k-val" style="color:#2E7D32;">{_fmt_brl(arrec_atual)}</div><div class="k-sub">Custo: R$ 0,00 (100,0%)</div></div>'
+        f'</div>'
+        f'{_build_fin_chart_svg(df_p, param)}',
+        unsafe_allow_html=True,
+    )
+
+    f_l, f_r = st.columns(2)
+    with f_l:
+        st.markdown('<div class="fin-box"><div class="upload-card-title">📥 Importar Planilha de Valores Unitários (2026 - Controle Medições.xlsx)</div>', unsafe_allow_html=True)
+        up_v = st.file_uploader("Valores Unitários", type=["xlsx"], key=f"fin_up_{proj_fin}", label_visibility="collapsed")
+        if st.button("Atualizar Valores", type="primary", key=f"fin_upd_{proj_fin}") and up_v:
+            df_v = pd.read_excel(up_v)
+            st.success(f"Planilha carregada ({len(df_v)} linha(s)).")
+        st.markdown("</div>", unsafe_allow_html=True)
+    with f_r:
+        st.markdown('<div class="fin-box"><div class="upload-card-title">🎯 Parâmetros de Meta Mínima por Colaborador</div>', unsafe_allow_html=True)
+        p1, p2, p3, p4 = st.columns(4)
+        with p1:
+            pd_v = st.number_input("Proj./dia", value=float(param.get("proj_dia") or 4.5), step=0.5, key=f"p_pd_{proj_fin}")
+        with p2:
+            po_v = st.number_input("Postes/dia", value=float(param.get("postes_dia") or 30.0), step=1.0, key=f"p_po_{proj_fin}")
+        with p3:
+            vr_v = st.number_input("Vlr Ref Proj.", value=float(param.get("vlr_ref_proj") or 0.0), step=5.0, key=f"p_vr_{proj_fin}")
+        with p4:
+            vp_v = st.number_input("Vlr Ref Poste", value=float(param.get("vlr_ref_poste") or 0.0), step=1.0, key=f"p_vp_{proj_fin}")
+        if st.button("💾 Salvar Metas", key=f"p_save_{proj_fin}"):
+            _salvar_param_fin(proj_fin, pd_v, po_v, vr_v, vp_v)
+            st.success("Metas salvas no SQLite!")
+            st.rerun()
+        st.markdown("</div>", unsafe_allow_html=True)
+
+
 _inject_css()
 
 if "user" not in st.session_state:
@@ -359,12 +626,10 @@ if "edit_conv_id" not in st.session_state:
 if st.session_state.user is None:
     st.markdown(
         f"""
-        <div style="max-width:430px; margin:42px auto 0 auto; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:10px; overflow:hidden; box-shadow:0 10px 26px rgba(14,40,65,0.12);">
-          <div style="background:#0E2841; color:#FFFFFF; padding:22px 24px; text-align:center;">
-            {_logo_svg(dark_bg=True, width=155)}
-            <div style="font-size:1.15rem; font-weight:800; margin-top:8px;">SISTEMA DE GESTÃO DE KPI</div>
-            <div style="font-size:0.80rem; color:#CBD5E1; margin-top:3px;">Python + SQLite • Projetos 2041 (PA) • 2042 (AP) • 2043 (GO)</div>
-          </div>
+        <div class="login-card-top">
+          {_logo_svg(dark_bg=True, width=155)}
+          <h2>SISTEMA DE GESTÃO DE KPI</h2>
+          <p>Python + SQLite • Projetos 2041 (PA) • 2042 (AP) • 2043 (GO)</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -409,6 +674,7 @@ with c_out:
         st.session_state.user = None
         st.rerun()
 
+st.markdown('<div class="tabs-bar-wrap">', unsafe_allow_html=True)
 dot_2041 = "🟢" if status_proj["2041"] else "🟡"
 dot_2042 = "🟢" if status_proj["2042"] else "🟡"
 dot_2043 = "🟢" if status_proj["2043"] else "🟡"
@@ -424,44 +690,9 @@ for idx, (tid, tlbl) in enumerate([
         if st.button(tlbl, key=f"t_{tid}", use_container_width=True, type="primary" if st.session_state.active_tab == tid else "secondary"):
             st.session_state.active_tab = tid
             st.rerun()
+st.markdown("</div>", unsafe_allow_html=True)
 
 st.markdown('<div class="main-shell">', unsafe_allow_html=True)
-
-
-def _render_panorama(cod: str, modo: str):
-    data = kpi.montar_panorama_geral(cod, modo=modo)
-    if not data.get("loaded"):
-        st.warning(f"Sem dados registrados no banco SQLite para {data['projeto']['nome']}.")
-        return
-    k = data["bloco"]["kpis"]
-    e = data["estatisticas_calendario"]
-    p = data["projeto"]
-    st.markdown(
-        f'<div class="sec-title">Panorama Geral Completo do Projeto — {p["nome"]}</div>'
-        f'<div class="sec-sub">Período Histórico Integral: <strong>{data["periodo"]}</strong> • Modo: <strong>{modo}</strong></div>'
-        f'<div class="kpi-grid">'
-        f'<div class="kpi-card"><div class="k-lbl">Total de Atividades / Registros</div><div class="k-val">{_fmt_int(k["tot_entregas"])} Entregas</div><div class="k-sub">{_fmt_int(k["tot_registros"])} registros • {k["atuantes"]} atuantes ({_fmt_dec(k["pct_atuantes"],1)}%)</div></div>'
-        f'<div class="kpi-card"><div class="k-lbl">Aproveitamento Geral Histórico</div><div class="k-val">{_fmt_dec(k["aprov_geral"],1)}%</div><div class="k-sub">Média Geral vs Meta Diária</div></div>'
-        f'<div class="kpi-card"><div class="k-lbl">Item / Disciplina Líder</div><div class="k-val" style="font-size:1.1rem;">{html.escape(str(k["lider_nome"]))}</div><div class="k-sub">{_fmt_dec(k["lider_pct"],1)}% do volume acumulado</div></div>'
-        f'<div class="kpi-card"><div class="k-lbl">Volume Total Acumulado</div><div class="k-val" style="font-size:1.15rem;">{_fmt_int(k["tot_entregas"])} Proj. • {_fmt_int(k["tot_postes"])} Postes</div><div class="k-sub">UCs: {_fmt_int(k["tot_ucs"])} • KM: {_fmt_dec(k["tot_km"],2)}</div></div>'
-        f'</div>'
-        f'<div class="kpi-grid-6">'
-        f'<div class="kpi-card"><div class="k-lbl">Dias Trabalhados</div><div class="k-val" style="font-size:1.2rem;">{e["dias_trabalhados"]}</div><div class="k-sub">de {e["dias_corridos"]} corridos</div></div>'
-        f'<div class="kpi-card"><div class="k-lbl">Feriados e FDS</div><div class="k-val" style="font-size:1.2rem;">{e["fds_e_feriados"]}</div><div class="k-sub">no período</div></div>'
-        f'<div class="kpi-card"><div class="k-lbl">Dias Sem Atividade</div><div class="k-val" style="font-size:1.2rem;color:#B91C1C;">{e["dias_sem_atividade"]}</div><div class="k-sub">dias úteis parados</div></div>'
-        f'<div class="kpi-card"><div class="k-lbl">Maior Fluxo Diário</div><div class="k-val" style="font-size:1.2rem;color:#2E7D32;">{_fmt_int(e["maior_fluxo"]["qtd"])}</div><div class="k-sub">em {e["maior_fluxo"]["data"]}</div></div>'
-        f'<div class="kpi-card"><div class="k-lbl">Menor Fluxo Diário</div><div class="k-val" style="font-size:1.2rem;color:#C55A11;">{_fmt_int(e["menor_fluxo"]["qtd"])}</div><div class="k-sub">em {e["menor_fluxo"]["data"]}</div></div>'
-        f'<div class="kpi-card"><div class="k-lbl">Média Diária Geral</div><div class="k-val" style="font-size:1.2rem;">{_fmt_dec(e["media_dia_geral"],1)}</div><div class="k-sub">entregas / dia ativo</div></div>'
-        f'</div>'
-        f'<div class="charts-2col">{_build_distribuicao_html(data["bloco"]["distribuicao"])}'
-        f'<div class="chart-card"><div class="chart-title">Aproveitamento Geral vs Meta Diária do Contrato</div>{_build_metas_svg(data["bloco"]["metas_vs_real"])}</div></div>'
-        f'<div class="sec-title">📊 Controle de Desenvolvimento Histórico (Picos Diários e Médias por Item — Projeto Inteiro)</div>'
-        f'{_build_tabela_picos_html(data["picos"], False)}',
-        unsafe_allow_html=True,
-    )
-    if data.get("semana_atual") and data["semana_atual"].get("loaded"):
-        st.markdown(f'<div class="sec-title">📋 Quadro de Atividades da Semana Atual ({data["semana_atual"]["semana_selecionada"]["label"]})</div>{_build_matriz_semanal_html(data["semana_atual"])}', unsafe_allow_html=True)
-
 
 if st.session_state.active_tab == "HOME":
     st.session_state.home_proj = st.radio(
@@ -510,17 +741,40 @@ if st.session_state.active_tab == "HOME":
         index=["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"].index(st.session_state.home_modo),
         format_func=lambda m: {"CONSOLIDADO": "Consolidado (Proj. + Lev.)", "PRODUCAO": "Produção (Por Item)", "LEVANTAMENTO": "Levantamento (Por Disciplina)"}[m],
     )
-    _render_panorama(st.session_state.home_proj, st.session_state.home_modo)
+    cod = st.session_state.home_proj
+    data = kpi.montar_panorama_geral(cod, modo=st.session_state.home_modo)
+    if not data.get("loaded"):
+        st.warning(f"Sem dados registrados no banco SQLite para {data['projeto']['nome']}.")
+    else:
+        k = data["bloco"]["kpis"]
+        e = data["estatisticas_calendario"]
+        p = data["projeto"]
+        st.markdown(
+            f'<div class="sec-title">Panorama Geral Completo do Projeto — {p["nome"]}</div>'
+            f'<div class="sec-sub">Período Histórico Integral: <strong>{data["periodo"]}</strong> • Modo: <strong>{st.session_state.home_modo}</strong></div>'
+            f'<div class="kpi-grid">'
+            f'<div class="kpi-card"><div class="k-lbl">Total de Atividades / Registros</div><div class="k-val">{_fmt_int(k["tot_entregas"])} Entregas</div><div class="k-sub">{_fmt_int(k["tot_registros"])} registros • {k["atuantes"]} atuantes ({_fmt_dec(k["pct_atuantes"],1)}%)</div></div>'
+            f'<div class="kpi-card"><div class="k-lbl">Aproveitamento Geral Histórico</div><div class="k-val">{_fmt_dec(k["aprov_geral"],1)}%</div><div class="k-sub">Média Geral vs Meta Diária</div></div>'
+            f'<div class="kpi-card"><div class="k-lbl">Item / Disciplina Líder</div><div class="k-val" style="font-size:1.1rem;">{html.escape(str(k["lider_nome"]))}</div><div class="k-sub">{_fmt_dec(k["lider_pct"],1)}% do volume acumulado</div></div>'
+            f'<div class="kpi-card"><div class="k-lbl">Volume Total Acumulado</div><div class="k-val" style="font-size:1.15rem;">{_fmt_int(k["tot_entregas"])} Proj. • {_fmt_int(k["tot_postes"])} Postes</div><div class="k-sub">UCs: {_fmt_int(k["tot_ucs"])} • KM: {_fmt_dec(k["tot_km"],2)}</div></div>'
+            f'</div>'
+            f'<div class="kpi-grid-6">'
+            f'<div class="kpi-card"><div class="k-lbl">Dias Trabalhados</div><div class="k-val" style="font-size:1.2rem;">{e["dias_trabalhados"]}</div><div class="k-sub">de {e["dias_corridos"]} corridos</div></div>'
+            f'<div class="kpi-card"><div class="k-lbl">Feriados e FDS</div><div class="k-val" style="font-size:1.2rem;">{e["fds_e_feriados"]}</div><div class="k-sub">no período</div></div>'
+            f'<div class="kpi-card"><div class="k-lbl">Dias Sem Atividade</div><div class="k-val" style="font-size:1.2rem;color:#B91C1C;">{e["dias_sem_atividade"]}</div><div class="k-sub">dias úteis parados</div></div>'
+            f'<div class="kpi-card"><div class="k-lbl">Maior Fluxo Diário</div><div class="k-val" style="font-size:1.2rem;color:#2E7D32;">{_fmt_int(e["maior_fluxo"]["qtd"])}</div><div class="k-sub">em {e["maior_fluxo"]["data"]}</div></div>'
+            f'<div class="kpi-card"><div class="k-lbl">Menor Fluxo Diário</div><div class="k-val" style="font-size:1.2rem;color:#C55A11;">{_fmt_int(e["menor_fluxo"]["qtd"])}</div><div class="k-sub">em {e["menor_fluxo"]["data"]}</div></div>'
+            f'<div class="kpi-card"><div class="k-lbl">Média Diária Geral</div><div class="k-val" style="font-size:1.2rem;">{_fmt_dec(e["media_dia_geral"],1)}</div><div class="k-sub">entregas / dia ativo</div></div>'
+            f'</div>'
+            f'<div class="charts-2col">{_build_distribuicao_html(data["bloco"]["distribuicao"])}'
+            f'<div class="chart-card"><div class="chart-title">Aproveitamento Geral vs Meta Diária do Contrato</div>{_build_metas_svg(data["bloco"]["metas_vs_real"])}</div></div>'
+            f'<div class="sec-title">📊 Controle de Desenvolvimento Histórico (Picos Diários e Médias por Item — Projeto Inteiro)</div>'
+            f'{_build_tabela_picos_html(data["picos"], False)}',
+            unsafe_allow_html=True,
+        )
 
 elif st.session_state.active_tab == "FIN_CONS":
-    st.markdown('<div class="sec-title">💰 Financeiro Consolidado (2041 • 2042 • 2043)</div>', unsafe_allow_html=True)
-    frames = [kpi.carregar_df_projeto(c) for c in ("2041", "2042", "2043")]
-    frames = [d for d in frames if not d.empty]
-    if not frames:
-        st.info("Sem dados no SQLite.")
-    else:
-        df_all = pd.concat(frames, ignore_index=True)
-        st.dataframe(df_all.groupby(["projeto", "disciplina"], as_index=False).agg(Registros=("id", "count"), Projetos=("qtd_projetos", "sum"), Postes=("qtd_postes", "sum"), UCs=("qtd_ucs", "sum"), KM=("qtd_km_amb", "sum")), use_container_width=True, hide_index=True)
+    _render_modulo_financeiro(st.session_state.home_proj)
 
 else:
     cod = st.session_state.active_tab
@@ -533,17 +787,9 @@ else:
         ("UPLOAD", "⚙️ UPLOAD, EXTRAÇÃO E BANCO DE DADOS"),
         ("FINANCEIRO", "💰 FINANCEIRO"),
     ]
-    row1 = st.columns(4)
-    for i in range(4):
-        sid, slbl = sub_defs[i]
-        with row1[i]:
-            if st.button(slbl, key=f"s_{cod}_{sid}", use_container_width=True, type="primary" if st.session_state.sub_tab == sid else "secondary"):
-                st.session_state.sub_tab = sid
-                st.rerun()
-    row2 = st.columns([1.35, 0.9, 1.75])
-    for i in range(4, 6):
-        sid, slbl = sub_defs[i]
-        with row2[i - 4]:
+    s_cols = st.columns(6)
+    for i, (sid, slbl) in enumerate(sub_defs):
+        with s_cols[i]:
             if st.button(slbl, key=f"s_{cod}_{sid}", use_container_width=True, type="primary" if st.session_state.sub_tab == sid else "secondary"):
                 st.session_state.sub_tab = sid
                 st.rerun()
@@ -553,12 +799,12 @@ else:
         st.markdown(f'<div class="sec-title">⚙️ Upload, Extração Unificada ({cod} + Controle de Atividades) e Banco SQLite</div>', unsafe_allow_html=True)
         st.markdown('<div class="sec-sub">Todos os arquivos são processados em pasta temporária; você escolhe onde salvar no "Salvar como..." do navegador.</div>', unsafe_allow_html=True)
 
-        p_cols = st.columns(6)
-        proc_flags = {}
-        for idx_f, lbl_f in enumerate(["Projetos", "Fiscalização", "Ambiental", "SMC", "Controle Qui-Qua", "PDF/JPEG"]):
+        p_cols = st.columns([1, 1.1, 1, 0.8, 2.2, 2.1, 1.4])
+        for idx_f, lbl_f in enumerate(["Projetos", "Fiscalização", "Ambiental", "SMC", "Gerar Controle de Atividades (Qui-Qua)", "Exportar Análise POS-PROJ. (PDF/JPEG)"]):
             with p_cols[idx_f]:
-                proc_flags[lbl_f] = st.checkbox(lbl_f, value=True, key=f"pf_{cod}_{lbl_f}")
-        dt_ref = st.date_input("Data Ref.", value=date.today(), key=f"dtref_{cod}")
+                st.checkbox(lbl_f, value=True, key=f"pf_{cod}_{lbl_f}")
+        with p_cols[6]:
+            dt_ref = st.date_input("Data Ref.", value=date.today(), label_visibility="collapsed", key=f"dtref_{cod}")
 
         raiz_files = {}
         r_cols = st.columns(2)
@@ -566,13 +812,21 @@ else:
             if disc == "SMC" and not cfg["tem_smc"]:
                 continue
             with r_cols[i % 2]:
-                f_up = st.file_uploader(f"Raiz — {disc} (.xlsx/.xlsm)", type=["xlsx", "xlsm"], key=f"rz_{cod}_{disc}")
+                st.markdown(f'<div class="upload-card"><div class="upload-card-title">Raiz — {disc} (.xlsx)</div>', unsafe_allow_html=True)
+                f_up = st.file_uploader(f"Raiz {disc}", type=["xlsx", "xlsm"], key=f"rz_{cod}_{disc}", label_visibility="collapsed")
+                st.markdown("</div>", unsafe_allow_html=True)
                 if f_up:
                     raiz_files[disc] = f_up
-        base_files = st.file_uploader("Arquivos Base de Extração (.xlsx, .xlsm, .csv)", type=["xlsx", "xlsm", "csv"], accept_multiple_files=True, key=f"bs_{cod}")
-        opt_files = st.file_uploader("Opcionais (data.xlsx / PAINEL DE DADOS / Logos)", type=["xlsx", "png", "jpg", "jpeg"], accept_multiple_files=True, key=f"op_{cod}")
 
-        b1, b2 = st.columns(2)
+        st.markdown('<div class="upload-card"><div class="upload-card-title">3. Arquivos Base de Extração (ou CONTROLE_ATIVIDADES_*.xlsx direto)</div>', unsafe_allow_html=True)
+        base_files = st.file_uploader("Bases", type=["xlsx", "xlsm", "csv"], accept_multiple_files=True, key=f"bs_{cod}", label_visibility="collapsed")
+        st.markdown("</div>", unsafe_allow_html=True)
+
+        st.markdown('<div class="upload-card"><div class="upload-card-title">4. Opcionais (data.xlsx / PAINEL DE DADOS DOS COLABORADORES / Logo_afaplan_1 e 2)</div>', unsafe_allow_html=True)
+        st.file_uploader("Opcionais", type=["xlsx", "png", "jpg", "jpeg"], accept_multiple_files=True, key=f"op_{cod}", label_visibility="collapsed")
+        st.markdown("</div>", unsafe_allow_html=True)
+
+        b1, b2, _ = st.columns([2.6, 2.2, 5.2])
         with b1:
             if st.button(f"🚀 Processar Extração Oficial ({cod} + Controle)", type="primary", use_container_width=True, key=f"ext_{cod}"):
                 regs = []
@@ -590,25 +844,22 @@ else:
                             regs.extend(kpi._ler_planilha_generica(p_tmp, cod, disc_hint=disc))
                 if not regs:
                     regs = kpi._gerar_dados_simulados(cod)
-                df_ext = pd.DataFrame(regs)
-                st.session_state.extracao_cache[cod] = {"regs": regs, "df": df_ext, "dt_ref": dt_ref.strftime("%Y_%m_%d")}
+                st.session_state.extracao_cache[cod] = {"regs": regs, "df": pd.DataFrame(regs), "dt_ref": dt_ref.strftime("%Y_%m_%d")}
                 st.success(f"Extração concluída: {len(regs)} registro(s).")
         with b2:
             if st.button(f"🧪 Simular Extração de Teste ({cod})", use_container_width=True, key=f"sim_{cod}"):
                 regs = kpi._gerar_dados_simulados(cod)
-                df_ext = pd.DataFrame(regs)
-                st.session_state.extracao_cache[cod] = {"regs": regs, "df": df_ext, "dt_ref": dt_ref.strftime("%Y_%m_%d")}
+                st.session_state.extracao_cache[cod] = {"regs": regs, "df": pd.DataFrame(regs), "dt_ref": dt_ref.strftime("%Y_%m_%d")}
                 st.success(f"Simulação concluída: {len(regs)} registro(s).")
 
         cache_e = st.session_state.extracao_cache.get(cod)
         if cache_e and not cache_e["df"].empty:
             df_e = cache_e["df"]
-            st.markdown('<div class="save-box"><h4>💾 Gravação no Banco SQLite &amp; Downloads</h4>', unsafe_allow_html=True)
+            st.markdown('<div class="fin-box"><h4>💾 Gravar no Banco SQLite &amp; Baixar Entregáveis</h4>', unsafe_allow_html=True)
             if st.button("💾 Enviar e Gravar Dados no Banco de Dados Interno (SQLite)", type="primary", key=f"save_db_{cod}"):
                 n = kpi.salvar_lote_atividades(cod, cache_e["regs"], limpar_projeto=True)
                 st.success(f"{n} registro(s) gravado(s) no SQLite!")
                 st.rerun()
-
             d_cols = st.columns(3)
             with d_cols[0]:
                 buf_x = io.BytesIO()
@@ -632,13 +883,17 @@ else:
             st.markdown("</div>", unsafe_allow_html=True)
 
     elif sub == "SEMANAL":
-        modo = st.radio("Visualização", ["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"], horizontal=True, key=f"sm_{cod}")
-        base = kpi.montar_gestao_semanal(cod, modo=modo)
+        base = kpi.montar_gestao_semanal(cod, modo="CONSOLIDADO")
         if not base.get("loaded"):
-            st.warning("Sem dados registrados para este projeto. Use a aba UPLOAD, EXTRAÇÃO E BANCO DE DADOS.")
+            st.warning("Sem dados registrados para este projeto.")
         else:
-            sems = base["semanas_disponiveis"]
-            sel_lbl = st.selectbox("Semana (Quinta a Quarta)", [s["label"] for s in sems], key=f"ss_{cod}")
+            c_left, c_right = st.columns([4.5, 1.5])
+            with c_left:
+                modo = st.radio(f"Gestão Semanal (Projetos + Levantamento) — {cfg['nome']}", ["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"], horizontal=True, key=f"sm_{cod}",
+                                format_func=lambda m: {"CONSOLIDADO": "Consolidado", "PRODUCAO": "Produção (Itens)", "LEVANTAMENTO": "Levantamento (Disciplinas)"}[m])
+            with c_right:
+                sems = base["semanas_disponiveis"]
+                sel_lbl = st.selectbox("Semana (Quinta a Quarta):", [s["label"] for s in sems], key=f"ss_{cod}")
             sel_qui = next(s["qui"] for s in sems if s["label"] == sel_lbl)
             data = kpi.montar_gestao_semanal(cod, semana_qui_iso=sel_qui, modo=modo)
             k = data["bloco"]["kpis"]
@@ -742,16 +997,38 @@ else:
 
     elif sub == "PANORAMA":
         modo_p = st.radio("Modo", ["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"], horizontal=True, key=f"pm_{cod}")
-        _render_panorama(cod, modo_p)
+        data = kpi.montar_panorama_geral(cod, modo=modo_p)
+        if not data.get("loaded"):
+            st.warning("Sem dados registrados.")
+        else:
+            k = data["bloco"]["kpis"]
+            e = data["estatisticas_calendario"]
+            p = data["projeto"]
+            st.markdown(
+                f'<div class="sec-title">Panorama Geral Completo do Projeto — {p["nome"]}</div>'
+                f'<div class="sec-sub">Período Histórico Integral: <strong>{data["periodo"]}</strong> • Modo: <strong>{modo_p}</strong></div>'
+                f'<div class="kpi-grid">'
+                f'<div class="kpi-card"><div class="k-lbl">Total de Atividades / Registros</div><div class="k-val">{_fmt_int(k["tot_entregas"])} Entregas</div><div class="k-sub">{_fmt_int(k["tot_registros"])} registros • {k["atuantes"]} atuantes ({_fmt_dec(k["pct_atuantes"],1)}%)</div></div>'
+                f'<div class="kpi-card"><div class="k-lbl">Aproveitamento Geral Histórico</div><div class="k-val">{_fmt_dec(k["aprov_geral"],1)}%</div><div class="k-sub">Média Geral vs Meta Diária</div></div>'
+                f'<div class="kpi-card"><div class="k-lbl">Item / Disciplina Líder</div><div class="k-val" style="font-size:1.1rem;">{html.escape(str(k["lider_nome"]))}</div><div class="k-sub">{_fmt_dec(k["lider_pct"],1)}% do volume acumulado</div></div>'
+                f'<div class="kpi-card"><div class="k-lbl">Volume Total Acumulado</div><div class="k-val" style="font-size:1.15rem;">{_fmt_int(k["tot_entregas"])} Proj. • {_fmt_int(k["tot_postes"])} Postes</div><div class="k-sub">UCs: {_fmt_int(k["tot_ucs"])} • KM: {_fmt_dec(k["tot_km"],2)}</div></div>'
+                f'</div>'
+                f'<div class="kpi-grid-6">'
+                f'<div class="kpi-card"><div class="k-lbl">Dias Trabalhados</div><div class="k-val" style="font-size:1.2rem;">{e["dias_trabalhados"]}</div><div class="k-sub">de {e["dias_corridos"]} corridos</div></div>'
+                f'<div class="kpi-card"><div class="k-lbl">Feriados e FDS</div><div class="k-val" style="font-size:1.2rem;">{e["fds_e_feriados"]}</div><div class="k-sub">no período</div></div>'
+                f'<div class="kpi-card"><div class="k-lbl">Dias Sem Atividade</div><div class="k-val" style="font-size:1.2rem;color:#B91C1C;">{e["dias_sem_atividade"]}</div><div class="k-sub">dias úteis parados</div></div>'
+                f'<div class="kpi-card"><div class="k-lbl">Maior Fluxo Diário</div><div class="k-val" style="font-size:1.2rem;color:#2E7D32;">{_fmt_int(e["maior_fluxo"]["qtd"])}</div><div class="k-sub">em {e["maior_fluxo"]["data"]}</div></div>'
+                f'<div class="kpi-card"><div class="k-lbl">Menor Fluxo Diário</div><div class="k-val" style="font-size:1.2rem;color:#C55A11;">{_fmt_int(e["menor_fluxo"]["qtd"])}</div><div class="k-sub">em {e["menor_fluxo"]["data"]}</div></div>'
+                f'<div class="kpi-card"><div class="k-lbl">Média Diária Geral</div><div class="k-val" style="font-size:1.2rem;">{_fmt_dec(e["media_dia_geral"],1)}</div><div class="k-sub">entregas / dia ativo</div></div>'
+                f'</div>'
+                f'<div class="charts-2col">{_build_distribuicao_html(data["bloco"]["distribuicao"])}'
+                f'<div class="chart-card"><div class="chart-title">Aproveitamento Geral vs Meta Diária do Contrato</div>{_build_metas_svg(data["bloco"]["metas_vs_real"])}</div></div>'
+                f'<div class="sec-title">📊 Controle de Desenvolvimento Histórico (Picos Diários e Médias por Item — Projeto Inteiro)</div>'
+                f'{_build_tabela_picos_html(data["picos"], False)}',
+                unsafe_allow_html=True,
+            )
 
     elif sub == "FINANCEIRO":
-        df_f = kpi.carregar_df_projeto(cod)
-        if df_f.empty:
-            st.info("Sem dados no SQLite.")
-        else:
-            df_f["mes"] = df_f["data_dt"].dt.strftime("%Y-%m")
-            mes_sel = st.selectbox("Mês", sorted(df_f["mes"].dropna().unique(), reverse=True), key=f"fm_{cod}")
-            sub_f = df_f[df_f["mes"] == mes_sel]
-            st.dataframe(sub_f.groupby(["item_contrato", "disciplina"], as_index=False).agg(Projetos=("qtd_projetos", "sum"), Postes=("qtd_postes", "sum"), UCs=("qtd_ucs", "sum"), KM=("qtd_km_amb", "sum")), use_container_width=True, hide_index=True)
+        _render_modulo_financeiro(cod)
 
 st.markdown("</div>", unsafe_allow_html=True)
