@@ -12370,16 +12370,6 @@ def _garantir_rota_index_v8():
 _garantir_rota_index_v8()
 
 if __name__ == "__main__":
-    init_db()
+init_db()
+if "_init_db_v8" in globals():
     _init_db_v8()
-    porta = 5000
-    url = f"http://127.0.0.1:{porta}"
-    print("=" * 72)
-    print(" SISTEMA DE GESTÃO DE KPI — AFAPLAN V8 (COM MÓDULO FINANCEIRO)")
-    print(f" Ficheiro ativo: {os.path.abspath(__file__)}")
-    print(f" Banco de dados: {DB_PATH}")
-    print(f" Acesse em: {url}")
-    print(" Login padrão: caio.santos | Senha: 204120422043")
-    print("=" * 72)
-    threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    app.run(host="127.0.0.1", port=porta, debug=False, threaded=True)
