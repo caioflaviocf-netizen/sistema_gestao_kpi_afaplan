@@ -1,7 +1,7 @@
+streamlit
 flask
 pandas
 openpyxl
 matplotlib
 reportlab
 pillow
-gunicorn
