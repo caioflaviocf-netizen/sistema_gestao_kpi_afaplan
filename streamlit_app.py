@@ -1,24 +1,21 @@
 # -*- coding: utf-8 -*-
 """
-SISTEMA DE GESTÃO DE KPI — AFAPLAN (STREAMLIT + LAYOUT PRESERVADO DO ANEXO)
+SISTEMA DE GESTÃO DE KPI — AFAPLAN (STREAMLIT — LAYOUT IDÊNTICO AO VS CODE / FLASK)
 Projetos: 2041 - PARÁ (PA) | 2042 - AMAPÁ (AP) | 2043 - GOIÁS (GO)
-
-Usa o módulo em anexo (sistema_gestao_kpi_afaplan_4.py) como motor de banco SQLite,
-analytics, extração, JPEG e PDF, preservando o layout visual no Streamlit Community Cloud
-sem depender de servidor Flask externo, porta fixa ou abertura automática de navegador.
 """
 
 import html
 import io
 import os
 import tempfile
-import zipfile
 from datetime import date, datetime
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
-import sistema_gestao_kpi_afaplan as kpi
+try:
+    import sistema_gestao_kpi_afaplan_4 as kpi
+except ImportError:
+    import sistema_gestao_kpi_afaplan as kpi
 
 st.set_page_config(
     page_title="Sistema de Gestão de KPI — Afaplan",
@@ -38,6 +35,11 @@ CORES_DISC = {
 @st.cache_resource
 def _bootstrap_db():
     kpi.init_db()
+    if hasattr(kpi, "_init_db_v8"):
+        try:
+            kpi._init_db_v8()
+        except Exception:
+            pass
     return True
 
 
@@ -76,14 +78,14 @@ def _autenticar(username: str, senha: str):
     return dict(row) if row else None
 
 
-def _inject_layout_css():
+def _inject_css():
     st.markdown(
         """
         <style>
           :root {
             --navy: #0E2841;
             --blue: #1560BD;
-            --bg: #F1F5F9;
+            --bg: #EEF2F6;
             --card: #FFFFFF;
             --border: #CBD5E1;
             --muted: #475569;
@@ -92,56 +94,174 @@ def _inject_layout_css():
             --purple: #5B3A70;
             --cyan: #0284C7;
           }
-          .stApp { background: var(--bg); color: var(--navy); }
-          .block-container { max-width: 1320px; padding-top: 1rem; padding-bottom: 2.5rem; }
-          [data-testid="stHeader"] { background: transparent; }
-
-          .top-banner {
-            display: flex; align-items: center; justify-content: space-between;
-            background: var(--card); border: 1px solid var(--border);
-            border-radius: 8px 8px 0 0; padding: 12px 22px; gap: 12px; flex-wrap: wrap;
+          .stApp {
+            background: var(--bg);
+            color: var(--navy);
+            font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
           }
-          .brand-area { display: flex; align-items: center; gap: 18px; }
-          .banner-title { font-size: 1.16rem; font-weight: 800; color: var(--navy); }
+          .block-container {
+            max-width: 1360px;
+            padding-top: 0.85rem;
+            padding-bottom: 2.5rem;
+          }
+          [data-testid="stHeader"], [data-testid="stToolbar"], #MainMenu, footer {
+            visibility: hidden;
+            height: 0px;
+          }
+
+          /* Login card fiel ao VS Code */
+          .login-wrap {
+            max-width: 440px;
+            margin: 3.5rem auto 0 auto;
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 10px;
+            box-shadow: 0 10px 28px rgba(14,40,65,0.12);
+            overflow: hidden;
+          }
+          .login-head {
+            background: #0E2841;
+            color: #FFFFFF;
+            padding: 24px 24px 20px 24px;
+            text-align: center;
+          }
+          .login-head h2 {
+            margin: 10px 0 4px 0;
+            font-size: 1.18rem;
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            color: #FFFFFF;
+          }
+          .login-head p {
+            margin: 0;
+            font-size: 0.82rem;
+            color: #CBD5E1;
+          }
+
+          /* Banner superior */
+          .top-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 8px 8px 0 0;
+            padding: 10px 22px;
+            gap: 12px;
+            flex-wrap: wrap;
+          }
+          .brand-area { display: flex; align-items: center; gap: 20px; }
+          .banner-title {
+            font-size: 1.18rem;
+            font-weight: 800;
+            color: #0E2841;
+            letter-spacing: 0.2px;
+          }
           .user-pill {
-            display: flex; align-items: center; gap: 8px; background: #F8FAFC;
-            border: 1px solid var(--border); padding: 5px 12px; border-radius: 20px; font-size: 0.82rem;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            background: #F8FAFC;
+            border: 1px solid #CBD5E1;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.82rem;
           }
           .user-avatar {
-            width: 26px; height: 26px; border-radius: 50%; background: var(--navy);
-            color: #fff; display: flex; align-items: center; justify-content: center;
-            font-weight: 800; font-size: 0.74rem;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: #0E2841;
+            color: #FFFFFF;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 0.76rem;
           }
 
-          .sec-title { font-size: 1.04rem; font-weight: 800; color: var(--navy); margin: 10px 0 4px 0; }
-          .sec-sub { font-size: 0.82rem; color: var(--muted); margin-bottom: 12px; }
+          /* Barra de abas estilo pasta */
+          .tabs-strip {
+            background: #E2E8F0;
+            border-left: 1px solid #CBD5E1;
+            border-right: 1px solid #CBD5E1;
+            border-bottom: 3px solid #0E2841;
+            padding: 8px 14px 0 14px;
+          }
 
-          .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+          /* Painel branco principal */
+          .panel-card {
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-top: none;
+            border-radius: 0 0 8px 8px;
+            padding: 16px 22px 22px 22px;
+            box-shadow: 0 2px 8px rgba(14,40,65,0.06);
+          }
+
+          .action-strip {
+            background: #F8FAFC;
+            border: 1px solid #CBD5E1;
+            border-radius: 8px;
+            padding: 10px 14px;
+            margin: 10px 0 16px 0;
+          }
+          .action-strip-title {
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: #334155;
+            margin-bottom: 8px;
+          }
+
+          .sec-title { font-size: 1.06rem; font-weight: 800; color: #0E2841; margin: 6px 0 2px 0; }
+          .sec-sub { font-size: 0.82rem; color: #475569; margin-bottom: 12px; }
+
+          .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
           .kpi-grid-6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 16px; }
           .kpi-card {
-            background: #fff; border: 1px solid var(--border); border-radius: 8px;
-            padding: 12px 14px; box-shadow: 0 1px 3px rgba(14,40,65,0.05);
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 8px;
+            padding: 12px 14px;
+            box-shadow: 0 1px 2px rgba(14,40,65,0.04);
           }
-          .kpi-card .k-lbl { font-size: 0.70rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.3px; }
-          .kpi-card .k-val { font-size: 1.32rem; font-weight: 800; color: var(--navy); margin: 3px 0; line-height: 1.15; }
-          .kpi-card .k-sub { font-size: 0.77rem; color: var(--muted); }
+          .kpi-card .k-lbl {
+            font-size: 0.70rem;
+            font-weight: 800;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+          }
+          .kpi-card .k-val {
+            font-size: 1.38rem;
+            font-weight: 800;
+            color: #0E2841;
+            margin: 3px 0;
+            line-height: 1.15;
+          }
+          .kpi-card .k-sub { font-size: 0.77rem; color: #64748B; }
 
           .charts-2col { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; margin-bottom: 18px; }
-          .chart-card { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 15px 17px; }
-          .chart-title { font-size: 0.90rem; font-weight: 800; color: var(--navy); margin-bottom: 10px; }
-          .dist-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 9px; font-size: 0.80rem; }
+          .chart-card {
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 8px;
+            padding: 15px 17px;
+          }
+          .chart-title { font-size: 0.92rem; font-weight: 800; color: #0E2841; margin-bottom: 10px; }
+          .dist-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 0.80rem; }
           .dist-bar-bg { flex: 1; height: 11px; background: #E2E8F0; border-radius: 6px; overflow: hidden; }
           .dist-bar-fill { height: 100%; border-radius: 6px; }
-          .badge-aprov { padding: 2px 8px; border-radius: 10px; font-size: 0.72rem; font-weight: 800; color: #fff; white-space: nowrap; }
+          .badge-aprov { padding: 2px 8px; border-radius: 10px; font-size: 0.72rem; font-weight: 800; color: #FFFFFF; white-space: nowrap; }
 
-          .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 16px; }
-          table.afa-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; background: #fff; }
+          .table-wrap { width: 100%; overflow-x: auto; border: 1px solid #CBD5E1; border-radius: 8px; margin-bottom: 16px; }
+          table.afa-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; background: #FFFFFF; }
           table.afa-table thead th {
-            background: var(--navy); color: #fff; font-weight: 700; padding: 9px 7px;
+            background: #0E2841; color: #FFFFFF; font-weight: 700; padding: 9px 7px;
             border: 1px solid #1E3A5F; text-align: center; white-space: nowrap;
           }
           table.afa-table thead th.left { text-align: left; padding-left: 12px; }
-          table.afa-table tbody td { padding: 7px; border: 1px solid var(--border); text-align: center; vertical-align: middle; color: var(--navy); }
+          table.afa-table tbody td { padding: 7px; border: 1px solid #CBD5E1; text-align: center; vertical-align: middle; color: #0E2841; }
           table.afa-table tbody tr:nth-child(even) td { background: #F8FAFC; }
           table.afa-table tbody td.left { text-align: left; padding-left: 12px; }
           table.afa-table tbody td.colab-cell { background: #E6F0FA !important; text-align: left; font-weight: 700; padding-left: 12px; min-width: 210px; }
@@ -152,38 +272,31 @@ def _inject_layout_css():
 
           .task-stack { display: flex; flex-direction: column; gap: 4px; align-items: center; }
           .task-item { display: flex; flex-direction: column; align-items: center; width: 100%; }
-          .pill {
-            display: inline-block; padding: 2px 8px; border-radius: 12px;
-            font-size: 0.72rem; font-weight: 800; border: 1px solid #94A3B8; white-space: nowrap;
-          }
-          .pill-Projetos { background: #DBEAFE; color: #0E2841; border-color: var(--blue); }
-          .pill-Fiscalização { background: #FFEDD5; color: #9A3412; border-color: var(--orange); }
-          .pill-Ambiental { background: #DCFCE7; color: #166534; border-color: var(--green); }
-          .pill-SMC { background: #F3E8FF; color: #581C87; border-color: var(--purple); }
-          .pill-lev { background: #E0F2FE; color: #075985; border-color: var(--cyan); }
+          .pill { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.72rem; font-weight: 800; border: 1px solid #94A3B8; white-space: nowrap; }
+          .pill-Projetos { background: #DBEAFE; color: #0E2841; border-color: #1560BD; }
+          .pill-Fiscalização { background: #FFEDD5; color: #9A3412; border-color: #C55A11; }
+          .pill-Ambiental { background: #DCFCE7; color: #166534; border-color: #2E7D32; }
+          .pill-SMC { background: #F3E8FF; color: #581C87; border-color: #5B3A70; }
+          .pill-lev { background: #E0F2FE; color: #075985; border-color: #0284C7; }
           .task-met { font-size: 0.74rem; font-weight: 600; color: #1E293B; }
 
-          .ficha-card {
-            background: #F8FAFC; border: 1px solid var(--border);
-            border-left: 5px solid var(--blue); border-radius: 8px; padding: 14px 18px; margin-bottom: 14px;
-          }
+          .ficha-card { background: #F8FAFC; border: 1px solid #CBD5E1; border-left: 5px solid #1560BD; border-radius: 8px; padding: 14px 18px; margin-bottom: 14px; }
           .ficha-info { display: flex; gap: 22px; flex-wrap: wrap; font-size: 0.87rem; margin-top: 6px; }
-          .ind-bar {
-            background: var(--navy); color: #fff; padding: 9px 15px;
-            border-radius: 8px 8px 0 0; display: flex; justify-content: space-between; font-weight: 700; font-size: 0.92rem;
-          }
-          .upload-gate {
-            background: #FFFBEB; border: 2px dashed #D97706; border-radius: 8px; padding: 16px 20px; margin-bottom: 14px;
-          }
-          .save-box {
-            background: #EFF6FF; border: 2px solid var(--blue); border-radius: 8px; padding: 16px 20px; margin-top: 16px;
-          }
-          .conv-card {
-            background: #F8FAFC; border: 1px solid var(--border);
-            border-left: 4px solid var(--blue); border-radius: 6px; padding: 10px 14px; margin-bottom: 8px;
-          }
-          .conv-meta { font-size: 0.76rem; color: var(--blue); font-weight: 700; margin-bottom: 4px; }
+          .ind-bar { background: #0E2841; color: #FFFFFF; padding: 9px 15px; border-radius: 8px 8px 0 0; display: flex; justify-content: space-between; font-weight: 700; font-size: 0.92rem; }
+          .conv-card { background: #F8FAFC; border: 1px solid #CBD5E1; border-left: 4px solid #1560BD; border-radius: 6px; padding: 10px 14px; margin-bottom: 8px; }
+          .conv-meta { font-size: 0.76rem; color: #1560BD; font-weight: 700; margin-bottom: 4px; }
 
+          /* Botões nativos alinhados ao estilo Afaplan */
+          div.stButton > button {
+            border-radius: 6px;
+            font-weight: 700;
+            border: 1px solid #CBD5E1;
+          }
+          div.stButton > button[kind="primary"] {
+            background-color: #0E2841;
+            border-color: #0E2841;
+            color: #FFFFFF;
+          }
           @media (max-width: 1000px) {
             .kpi-grid, .kpi-grid-6 { grid-template-columns: repeat(2, 1fr); }
             .charts-2col { grid-template-columns: 1fr; }
@@ -191,6 +304,17 @@ def _inject_layout_css():
         </style>
         """,
         unsafe_allow_html=True,
+    )
+
+
+def _logo_svg(dark_bg=False, width=148):
+    stroke = "#60A5FA" if dark_bg else "#1560BD"
+    fill_txt = "#FFFFFF" if dark_bg else "#0E2841"
+    return (
+        f'<svg width="{width}" height="38" viewBox="0 0 170 44" xmlns="http://www.w3.org/2000/svg">'
+        f'<path d="M8 36 C8 16, 22 8, 40 8 L40 36 Z" fill="none" stroke="{stroke}" stroke-width="6"/>'
+        f'<text x="50" y="30" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700" fill="{fill_txt}">afaplan</text>'
+        f'</svg>'
     )
 
 
@@ -229,7 +353,7 @@ def _build_distribuicao_html(dist):
             f'</div>'
             f'<div class="dist-row">'
             f'<div class="dist-bar-bg"><div class="dist-bar-fill" style="width:{min(100, float(d["pct"]))}%; background:{cor};"></div></div>'
-            f'<span style="min-width:42px; font-weight:800;">{_fmt_dec(d["pct"], 1)}%</span>'
+            f'<span style="min-width:44px; font-weight:800;">{_fmt_dec(d["pct"], 1)}%</span>'
             f'<span class="badge-aprov" style="background:{bg_aprov};">Aprov.: {aprov}%</span>'
             f'</div></div>'
         )
@@ -374,7 +498,7 @@ def _build_matriz_semanal_html(sem_data):
     )
 
 
-_inject_layout_css()
+_inject_css()
 
 if "user" not in st.session_state:
     st.session_state.user = None
@@ -387,21 +511,19 @@ if "home_modo" not in st.session_state:
 
 if st.session_state.user is None:
     st.markdown(
-        """
-        <div class="top-banner" style="border-radius:10px; max-width:520px; margin:24px auto;">
-          <div class="brand-area">
-            <svg width="145" height="36" viewBox="0 0 170 44" xmlns="http://www.w3.org/2000/svg">
-              <path d="M8 36 C8 16, 22 8, 40 8 L40 36 Z" fill="none" stroke="#1560BD" stroke-width="6"/>
-              <text x="50" y="30" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700" fill="#0E2841">afaplan</text>
-            </svg>
-            <div class="banner-title">SISTEMA DE GESTÃO DE KPI</div>
+        f"""
+        <div class="login-wrap">
+          <div class="login-head">
+            {_logo_svg(dark_bg=True, width=165)}
+            <h2>SISTEMA DE GESTÃO DE KPI</h2>
+            <p>Python + SQLite • Projetos 2041 (PA) • 2042 (AP) • 2043 (GO)</p>
           </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
-    _, col_c, _ = st.columns([1, 1.1, 1])
-    with col_c:
+    _, col_l, _ = st.columns([1, 1.05, 1])
+    with col_l:
         with st.form("login_form"):
             u = st.text_input("Login de Acesso", value="caio.santos")
             p = st.text_input("Senha", type="password", value="204120422043")
@@ -417,16 +539,13 @@ if st.session_state.user is None:
 user = st.session_state.user
 status_proj = _status_projetos()
 
-c_ban, c_out = st.columns([9, 1])
+c_ban, c_out = st.columns([10, 1])
 with c_ban:
     st.markdown(
         f"""
         <div class="top-banner">
           <div class="brand-area">
-            <svg width="145" height="36" viewBox="0 0 170 44" xmlns="http://www.w3.org/2000/svg">
-              <path d="M8 36 C8 16, 22 8, 40 8 L40 36 Z" fill="none" stroke="#1560BD" stroke-width="6"/>
-              <text x="50" y="30" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700" fill="#0E2841">afaplan</text>
-            </svg>
+            {_logo_svg(dark_bg=False, width=148)}
             <div class="banner-title">SISTEMA DE GESTÃO DE KPI — AFAPLAN</div>
           </div>
           <div class="user-pill">
@@ -446,33 +565,37 @@ with c_out:
         st.session_state.user = None
         st.rerun()
 
-tab_cols = st.columns(4)
+st.markdown('<div class="tabs-strip">', unsafe_allow_html=True)
+dot_2041 = "🟢" if status_proj["2041"] else "🟡"
+dot_2042 = "🟢" if status_proj["2042"] else "🟡"
+dot_2043 = "🟢" if status_proj["2043"] else "🟡"
+t_cols = st.columns(5)
 tab_defs = [
     ("HOME", "🏠 Tela Inicial"),
-    ("2041", f"📁 2041 - PARÁ {"🟢" if status_proj["2041"] else "🟡"}"),
-    ("2042", f"📁 2042 - AMAPÁ {"🟢" if status_proj["2042"] else "🟡"}"),
-    ("2043", f"📁 2043 - GOIÁS {"🟢" if status_proj["2043"] else "🟡"}"),
+    ("2041", f"📁 2041 - PARÁ {dot_2041}"),
+    ("2042", f"📁 2042 - AMAPÁ {dot_2042}"),
+    ("2043", f"📁 2043 - GOIÁS {dot_2043}"),
+    ("FIN_CONS", "💰 Financeiro Consolidado"),
 ]
-for idx, (tid, tlbl) in enumerate(tab_defs):
-    with tab_cols[idx]:
+for i, (tid, tlbl) in enumerate(tab_defs):
+    with t_cols[i]:
         if st.button(
             tlbl,
-            key=f"main_tab_{tid}",
+            key=f"tab_{tid}",
             use_container_width=True,
             type="primary" if st.session_state.active_tab == tid else "secondary",
         ):
             st.session_state.active_tab = tid
             st.rerun()
+st.markdown("</div>", unsafe_allow_html=True)
+
+st.markdown('<div class="panel-card">', unsafe_allow_html=True)
 
 
 def _render_panorama(cod: str, modo: str):
     data = kpi.montar_panorama_geral(cod, modo=modo)
     if not data.get("loaded"):
-        st.markdown(
-            f'<div class="upload-gate"><h4>📂 Sem dados registrados no banco SQLite para {data["projeto"]["nome"]}</h4>'
-            f'<p>Use a aba <strong>UPLOAD, EXTRAÇÃO E BANCO DE DADOS</strong> para enviar arquivos ou simular extração.</p></div>',
-            unsafe_allow_html=True,
-        )
+        st.warning(f"Sem dados registrados no banco SQLite para {data['projeto']['nome']}.")
         return
     k = data["bloco"]["kpis"]
     e = data["estatisticas_calendario"]
@@ -501,31 +624,121 @@ def _render_panorama(cod: str, modo: str):
         f'{_build_tabela_picos_html(data["picos"], False)}',
         unsafe_allow_html=True,
     )
-    if data.get("semana_atual") and data["semana_atual"].get("loaded"):
-        st.markdown(
-            f'<div class="sec-title">📋 Quadro de Atividades da Semana Atual — Quinta a Quarta ({data["semana_atual"]["semana_selecionada"]["label"]})</div>'
-            f'{_build_matriz_semanal_html(data["semana_atual"])}',
-            unsafe_allow_html=True,
-        )
 
 
 if st.session_state.active_tab == "HOME":
-    c1, c2 = st.columns([2, 2])
-    with c1:
-        st.session_state.home_proj = st.selectbox(
-            "Selecione o Projeto",
-            ["2041", "2042", "2043"],
-            index=["2041", "2042", "2043"].index(st.session_state.home_proj),
-            format_func=lambda c: kpi.PROJETOS_CONFIG[c]["nome"],
+    st.session_state.home_proj = st.radio(
+        "Selecione o Projeto:",
+        ["2041", "2042", "2043"],
+        horizontal=True,
+        index=["2041", "2042", "2043"].index(st.session_state.home_proj),
+        format_func=lambda c: kpi.PROJETOS_CONFIG[c]["nome"],
+    )
+
+    st.markdown(
+        '<div class="action-strip"><div class="action-strip-title">'
+        '💬 Conversas de Liderança &amp; Plano de Ação (Padrão EQTL): Exporte ou importe a planilha consolidada com todas as justificativas e ações divididas por data.'
+        '</div></div>',
+        unsafe_allow_html=True,
+    )
+    a1, a2, a3, _ = st.columns([2.2, 1.4, 1.4, 4])
+    with a1:
+        conn = kpi.get_conn()
+        df_conv = pd.read_sql_query("SELECT * FROM conversas_kpi ORDER BY projeto, data_conversa DESC", conn)
+        conn.close()
+        buf_c = io.BytesIO()
+        with pd.ExcelWriter(buf_c, engine="openpyxl") as writer:
+            df_conv.to_excel(writer, sheet_name="CONVERSAS_ACOES", index=False)
+        st.download_button(
+            "📊 Baixar Excel Conversas & Ações (PA + GO + AP)",
+            data=buf_c.getvalue(),
+            file_name=f"{date.today().strftime('%Y_%m_%d')}_CONVERSAS_ACOES_EQTL.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
-    with c2:
-        st.session_state.home_modo = st.radio(
-            "Modo de Análise",
-            ["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"],
-            horizontal=True,
-            index=["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"].index(st.session_state.home_modo),
-        )
+    with a2:
+        up_conv = st.file_uploader("Importar Excel (.xlsx)", type=["xlsx"], key="imp_conv_home", label_visibility="collapsed")
+        if up_conv:
+            df_in = pd.read_excel(up_conv)
+            if not df_in.empty and {"projeto", "colaborador", "anotacao"}.issubset(df_in.columns):
+                conn = kpi.get_conn()
+                cur = conn.cursor()
+                for _, r in df_in.iterrows():
+                    cur.execute(
+                        "INSERT INTO conversas_kpi (projeto, colaborador, data_conversa, anotacao, registrado_por, registrado_em) VALUES (?, ?, ?, ?, ?, ?)",
+                        (
+                            str(r["projeto"]),
+                            str(r["colaborador"]),
+                            str(r.get("data_conversa") or date.today().strftime("%Y-%m-%d")),
+                            str(r["anotacao"]),
+                            str(r.get("registrado_por") or user["nome_completo"]),
+                            datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+                        ),
+                    )
+                conn.commit()
+                conn.close()
+                st.success("Conversas importadas!")
+    with a3:
+        up_rh = st.file_uploader("Importar Base RH (.xlsx)", type=["xlsx"], key="imp_rh_home", label_visibility="collapsed")
+        if up_rh:
+            df_rh = pd.read_excel(up_rh)
+            if not df_rh.empty and {"projeto", "nome"}.issubset(df_rh.columns):
+                conn = kpi.get_conn()
+                cur = conn.cursor()
+                for _, r in df_rh.iterrows():
+                    cur.execute(
+                        """
+                        INSERT INTO colaboradores (projeto, nome, telefone, funcao, disciplina)
+                        VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT(projeto, nome) DO UPDATE SET
+                            telefone = excluded.telefone,
+                            funcao = excluded.funcao,
+                            disciplina = excluded.disciplina
+                        """,
+                        (
+                            str(r["projeto"]),
+                            str(r["nome"]),
+                            str(r.get("telefone") or ""),
+                            str(r.get("funcao") or ""),
+                            str(r.get("disciplina") or "Projetos"),
+                        ),
+                    )
+                conn.commit()
+                conn.close()
+                st.success("Base RH atualizada!")
+
+    st.session_state.home_modo = st.radio(
+        "Modo do Panorama",
+        ["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"],
+        horizontal=True,
+        index=["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"].index(st.session_state.home_modo),
+        format_func=lambda m: {
+            "CONSOLIDADO": "Consolidado (Proj. + Lev.)",
+            "PRODUCAO": "Produção (Por Item)",
+            "LEVANTAMENTO": "Levantamento (Por Disciplina)",
+        }[m],
+    )
     _render_panorama(st.session_state.home_proj, st.session_state.home_modo)
+
+elif st.session_state.active_tab == "FIN_CONS":
+    st.markdown('<div class="sec-title">💰 Financeiro Consolidado (2041 • 2042 • 2043)</div>', unsafe_allow_html=True)
+    frames = []
+    for cod in ("2041", "2042", "2043"):
+        df_p = kpi.carregar_df_projeto(cod)
+        if not df_p.empty:
+            frames.append(df_p)
+    if not frames:
+        st.info("Sem dados no SQLite para consolidar.")
+    else:
+        df_all = pd.concat(frames, ignore_index=True)
+        grp = df_all.groupby(["projeto", "disciplina"], as_index=False).agg(
+            Registros=("id", "count"),
+            Projetos=("qtd_projetos", "sum"),
+            Postes=("qtd_postes", "sum"),
+            UCs=("qtd_ucs", "sum"),
+            KM=("qtd_km_amb", "sum"),
+        )
+        st.dataframe(grp, use_container_width=True, hide_index=True)
+
 else:
     cod = st.session_state.active_tab
     cfg = kpi.PROJETOS_CONFIG[cod]
@@ -536,18 +749,14 @@ else:
         "📊 PANORAMA GERAL DO PROJETO",
         "⚙️ UPLOAD, EXTRAÇÃO E BANCO DE DADOS",
     ])
-
     with sub_tabs[0]:
-        if not status_proj[cod]:
-            st.markdown('<div class="upload-gate"><h4>📂 Upload Obrigatório</h4><p>Envie arquivos ou simule extração na aba UPLOAD, EXTRAÇÃO E BANCO DE DADOS.</p></div>', unsafe_allow_html=True)
+        modo = st.radio("Visualização", ["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"], horizontal=True, key=f"sm_{cod}")
+        base = kpi.montar_gestao_semanal(cod, modo=modo)
+        if not base.get("loaded"):
+            st.warning("Sem dados registrados para este projeto.")
         else:
-            c_m, c_s = st.columns([2, 1.4])
-            with c_m:
-                modo = st.radio("Visualização", ["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"], horizontal=True, key=f"sem_modo_{cod}")
-            base = kpi.montar_gestao_semanal(cod, modo=modo)
             sems = base["semanas_disponiveis"]
-            with c_s:
-                sel_lbl = st.selectbox("Semana (Quinta a Quarta)", [s["label"] for s in sems], key=f"sem_sel_{cod}")
+            sel_lbl = st.selectbox("Semana (Quinta a Quarta)", [s["label"] for s in sems], key=f"ss_{cod}")
             sel_qui = next(s["qui"] for s in sems if s["label"] == sel_lbl)
             data = kpi.montar_gestao_semanal(cod, semana_qui_iso=sel_qui, modo=modo)
             k = data["bloco"]["kpis"]
@@ -567,26 +776,13 @@ else:
                 f'{_build_matriz_semanal_html(data)}',
                 unsafe_allow_html=True,
             )
-
     with sub_tabs[1]:
         data0 = kpi.montar_aproveitamento_individual(cod)
         if not data0.get("loaded"):
             st.info("Sem colaboradores ou dados cadastrados.")
         else:
-            colabs = [c["nome"] for c in data0["colaboradores"]]
-            colab = st.selectbox("Selecione o Colaborador", colabs, key=f"ind_col_{cod}")
-            f_col1, f_col2, f_col3 = st.columns([1.4, 1.4, 1.2])
-            with f_col1:
-                tipo_f = st.radio("Filtro de Desempenho", ["7d", "semana", "dia"], horizontal=True, key=f"ind_tf_{cod}")
-            sem_qui = None
-            dia_iso = None
-            with f_col2:
-                if tipo_f == "semana" and data0.get("semanas"):
-                    sl = st.selectbox("Semana", [s["label"] for s in data0["semanas"]], key=f"ind_sem_{cod}")
-                    sem_qui = next(s["qui"] for s in data0["semanas"] if s["label"] == sl)
-                elif tipo_f == "dia":
-                    dia_iso = st.date_input("Dia Específico", value=date.today(), key=f"ind_dia_{cod}").strftime("%Y-%m-%d")
-            data = kpi.montar_aproveitamento_individual(cod, colaborador=colab, tipo_filtro=tipo_f, semana_qui=sem_qui, dia_especifico=dia_iso)
+            colab = st.selectbox("Selecione o Colaborador", [c["nome"] for c in data0["colaboradores"]], key=f"ic_{cod}")
+            data = kpi.montar_aproveitamento_individual(cod, colaborador=colab, tipo_filtro="7d")
             f = data["ficha"]
             st.markdown(
                 f'<div class="ficha-card"><div style="font-size:1.1rem; font-weight:800;">👤 {html.escape(f["nome"])}</div>'
@@ -599,75 +795,44 @@ else:
                 f'{_build_tabela_picos_html(data["picos"], True)}',
                 unsafe_allow_html=True,
             )
-            if data.get("atividades_periodo"):
-                st.dataframe(pd.DataFrame(data["atividades_periodo"]), use_container_width=True, hide_index=True)
-
-            c_new, c_hist = st.columns([1, 1.25])
-            with c_new:
-                with st.form(f"form_conv_{cod}"):
-                    st.markdown("**📝 Novo Registro de Conversa / Justificativa de KPI**")
-                    dt_c = st.date_input("Data da Conversa", value=date.today())
-                    txt_c = st.text_area("Justificativa / Alinhamento")
-                    if st.form_submit_button("💾 Salvar Conversa no Banco SQLite", type="primary") and txt_c.strip():
-                        conn = kpi.get_conn()
-                        cur = conn.cursor()
-                        cur.execute(
-                            "INSERT INTO conversas_kpi (projeto, colaborador, data_conversa, anotacao, registrado_por, registrado_em) VALUES (?, ?, ?, ?, ?, ?)",
-                            (cod, colab, dt_c.strftime("%Y-%m-%d"), txt_c.strip(), user["nome_completo"], datetime.now().strftime("%d/%m/%Y %H:%M:%S")),
-                        )
-                        conn.commit()
-                        conn.close()
-                        st.rerun()
-            with c_hist:
-                st.markdown("**📜 Histórico de Conversas de KPI**")
-                for cv in data.get("conversas", []):
-                    st.markdown(
-                        f'<div class="conv-card"><div class="conv-meta">📅 {cv["data_conversa"]} | {html.escape(cv["registrado_por"])} ({cv["registrado_em"]})</div>'
-                        f'<div>{html.escape(cv["anotacao"])}</div></div>',
-                        unsafe_allow_html=True,
+            with st.form(f"fc_{cod}"):
+                dt_c = st.date_input("Data da Conversa", value=date.today())
+                txt_c = st.text_area("Justificativa / Alinhamento")
+                if st.form_submit_button("💾 Salvar Conversa", type="primary") and txt_c.strip():
+                    conn = kpi.get_conn()
+                    cur = conn.cursor()
+                    cur.execute(
+                        "INSERT INTO conversas_kpi (projeto, colaborador, data_conversa, anotacao, registrado_por, registrado_em) VALUES (?, ?, ?, ?, ?, ?)",
+                        (cod, colab, dt_c.strftime("%Y-%m-%d"), txt_c.strip(), user["nome_completo"], datetime.now().strftime("%d/%m/%Y %H:%M:%S")),
                     )
-                    if st.button("🗑️ Excluir", key=f"del_cv_{cod}_{cv['id']}"):
-                        conn = kpi.get_conn()
-                        cur = conn.cursor()
-                        cur.execute("DELETE FROM conversas_kpi WHERE id = ?", (cv["id"],))
-                        conn.commit()
-                        conn.close()
-                        st.rerun()
-
+                    conn.commit()
+                    conn.close()
+                    st.rerun()
+            for cv in data.get("conversas", []):
+                st.markdown(
+                    f'<div class="conv-card"><div class="conv-meta">📅 {cv["data_conversa"]} | {html.escape(cv["registrado_por"])} ({cv["registrado_em"]})</div>'
+                    f'<div>{html.escape(cv["anotacao"])}</div></div>',
+                    unsafe_allow_html=True,
+                )
     with sub_tabs[2]:
         df_g = kpi.carregar_df_projeto(cod)
         if df_g.empty:
-            st.info("Sem atividades para ações do grupo.")
+            st.info("Sem atividades.")
         else:
-            grp_a = df_g.groupby(["disciplina", "item_contrato"], as_index=False).agg(
-                Registros=("id", "count"),
-                Projetos=("qtd_projetos", "sum"),
-                Postes=("qtd_postes", "sum"),
-                UCs=("qtd_ucs", "sum"),
-                KM=("qtd_km_amb", "sum"),
-            ).sort_values("Projetos", ascending=False)
-            st.dataframe(grp_a, use_container_width=True, hide_index=True)
-
+            st.dataframe(
+                df_g.groupby(["disciplina", "item_contrato"], as_index=False).agg(
+                    Registros=("id", "count"), Projetos=("qtd_projetos", "sum"), Postes=("qtd_postes", "sum"), UCs=("qtd_ucs", "sum")
+                ),
+                use_container_width=True,
+                hide_index=True,
+            )
     with sub_tabs[3]:
-        modo_p = st.radio("Modo", ["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"], horizontal=True, key=f"pan_sub_{cod}")
-        _render_panorama(cod, modo_p)
-
+        _render_panorama(cod, "CONSOLIDADO")
     with sub_tabs[4]:
-        st.markdown(f'<div class="sec-title">⚙️ Upload, Extração e Banco de Dados — {cfg["nome"]}</div>', unsafe_allow_html=True)
-        raiz_files = {}
-        r_cols = st.columns(2)
-        for i, disc in enumerate(kpi.DISCIPLINAS_PADRAO):
-            if disc == "SMC" and not cfg["tem_smc"]:
-                continue
-            with r_cols[i % 2]:
-                f_up = st.file_uploader(f"Raiz — {disc} (.xlsx/.xlsm)", type=["xlsx", "xlsm"], key=f"raiz_{cod}_{disc}")
-                if f_up:
-                    raiz_files[disc] = f_up
-        base_files = st.file_uploader("Arquivos Base de Extração (.xlsx, .xlsm, .csv)", type=["xlsx", "xlsm", "csv"], accept_multiple_files=True, key=f"base_{cod}")
-
-        b1, b2 = st.columns(2)
-        with b1:
-            if st.button("🚀 Processar e Gravar no SQLite", type="primary", key=f"btn_ext_{cod}"):
+        base_files = st.file_uploader("Arquivos Base (.xlsx, .xlsm, .csv)", type=["xlsx", "xlsm", "csv"], accept_multiple_files=True, key=f"ub_{cod}")
+        c1, c2 = st.columns(2)
+        with c1:
+            if st.button("🚀 Processar e Gravar", type="primary", key=f"bp_{cod}"):
                 regs = []
                 with tempfile.TemporaryDirectory() as td:
                     for bf in base_files or []:
@@ -675,32 +840,16 @@ else:
                         with open(p_tmp, "wb") as out:
                             out.write(bf.getbuffer())
                         regs.extend(kpi._ler_planilha_generica(p_tmp, cod))
-                    for disc, rf in raiz_files.items():
-                        p_tmp = os.path.join(td, f"{disc}_{rf.name}")
-                        with open(p_tmp, "wb") as out:
-                            out.write(rf.getbuffer())
-                        if not regs:
-                            regs.extend(kpi._ler_planilha_generica(p_tmp, cod, disc_hint=disc))
                 if not regs:
                     regs = kpi._gerar_dados_simulados(cod)
                 n = kpi.salvar_lote_atividades(cod, regs, limpar_projeto=True)
-                st.success(f"✅ {n} registro(s) gravado(s) no SQLite para {cfg['nome']}.")
+                st.success(f"✅ {n} registro(s) gravado(s).")
                 st.rerun()
-        with b2:
-            if st.button("🧪 Simular Extração de Teste", key=f"btn_sim_{cod}"):
+        with c2:
+            if st.button("🧪 Simular Extração", key=f"bs_{cod}"):
                 regs = kpi._gerar_dados_simulados(cod)
                 n = kpi.salvar_lote_atividades(cod, regs, limpar_projeto=True)
-                st.success(f"✅ {n} registro(s) simulados gravados no SQLite.")
+                st.success(f"✅ {n} registro(s) simulados gravados.")
                 st.rerun()
 
-        df_dl = kpi.carregar_df_projeto(cod)
-        if not df_dl.empty:
-            buf_xlsx = io.BytesIO()
-            with pd.ExcelWriter(buf_xlsx, engine="openpyxl") as writer:
-                df_dl.drop(columns=["data_dt"], errors="ignore").to_excel(writer, sheet_name="BASE_ATIVIDADES", index=False)
-            st.download_button(
-                f"⬇️ Baixar Base Consolidada {cfg['nome']} (.xlsx)",
-                data=buf_xlsx.getvalue(),
-                file_name=f"{date.today().strftime('%Y_%m_%d')}_BASE_{cod}_{cfg['uf']}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            )
+st.markdown("</div>", unsafe_allow_html=True)
