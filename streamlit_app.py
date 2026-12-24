@@ -18,7 +18,7 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-import sistema_gestao_kpi_afaplan_4 as kpi
+import sistema_gestao_kpi_afaplan as kpi
 
 st.set_page_config(
     page_title="Sistema de Gestão de KPI — Afaplan",
