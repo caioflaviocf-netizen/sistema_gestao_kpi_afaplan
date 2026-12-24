@@ -12370,6 +12370,5 @@ def _garantir_rota_index_v8():
 _garantir_rota_index_v8()
 
 if __name__ == "__main__":
-init_db()
-if "_init_db_v8" in globals():
+    init_db()
     _init_db_v8()
