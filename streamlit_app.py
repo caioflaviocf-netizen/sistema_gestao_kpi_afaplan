@@ -19,7 +19,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 try:
-    import sistema_gestao_kpi_afaplan_4 as kpi
+    import sistema_gestao_kpi_afaplan as kpi
 except ImportError:
     import sistema_gestao_kpi_afaplan as kpi
 
