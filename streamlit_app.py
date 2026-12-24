@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-SISTEMA DE GESTÃO DE KPI — AFAPLAN (STREAMLIT — LAYOUT IDÊNTICO AO VS CODE / FLASK)
+SISTEMA DE GESTÃO DE KPI — AFAPLAN (STREAMLIT v6 — CORRIGE CONTRASTE, BORDAS E BARRA DE ABAS)
 Projetos: 2041 - PARÁ (PA) | 2042 - AMAPÁ (AP) | 2043 - GOIÁS (GO)
 """
 
@@ -82,34 +82,29 @@ def _inject_css():
     st.markdown(
         """
         <style>
-          :root {
-            --navy: #0E2841;
-            --blue: #1560BD;
-            --bg: #EEF2F6;
-            --card: #FFFFFF;
-            --border: #CBD5E1;
-            --muted: #475569;
-            --green: #2E7D32;
-            --orange: #C55A11;
-            --purple: #5B3A70;
-            --cyan: #0284C7;
-          }
-          .stApp {
-            background: var(--bg);
-            color: var(--navy);
+          .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+            background-color: #EEF2F6 !important;
+            color: #0E2841 !important;
             font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
           }
           .block-container {
-            max-width: 1360px;
-            padding-top: 0.85rem;
-            padding-bottom: 2.5rem;
+            max-width: 1360px !important;
+            padding-top: 0.75rem !important;
+            padding-bottom: 2.5rem !important;
           }
           [data-testid="stHeader"], [data-testid="stToolbar"], #MainMenu, footer {
-            visibility: hidden;
-            height: 0px;
+            display: none !important;
           }
 
-          /* Login card fiel ao VS Code */
+          /* Força texto escuro em labels e rádios do Streamlit (evita texto branco invisível) */
+          label, .stRadio label, .stRadio div[role="radiogroup"] label,
+          .stRadio div[role="radiogroup"] label p, .stRadio div[role="radiogroup"] label span,
+          [data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label {
+            color: #0E2841 !important;
+            font-weight: 700 !important;
+          }
+
+          /* Login card */
           .login-wrap {
             max-width: 440px;
             margin: 3.5rem auto 0 auto;
@@ -125,20 +120,10 @@ def _inject_css():
             padding: 24px 24px 20px 24px;
             text-align: center;
           }
-          .login-head h2 {
-            margin: 10px 0 4px 0;
-            font-size: 1.18rem;
-            font-weight: 800;
-            letter-spacing: 0.4px;
-            color: #FFFFFF;
-          }
-          .login-head p {
-            margin: 0;
-            font-size: 0.82rem;
-            color: #CBD5E1;
-          }
+          .login-head h2 { margin: 10px 0 4px 0; font-size: 1.18rem; font-weight: 800; color: #FFFFFF !important; }
+          .login-head p { margin: 0; font-size: 0.82rem; color: #CBD5E1 !important; }
 
-          /* Banner superior */
+          /* Banner superior único sem caixa vazia colada */
           .top-banner {
             display: flex;
             align-items: center;
@@ -151,103 +136,92 @@ def _inject_css():
             flex-wrap: wrap;
           }
           .brand-area { display: flex; align-items: center; gap: 20px; }
-          .banner-title {
-            font-size: 1.18rem;
-            font-weight: 800;
-            color: #0E2841;
-            letter-spacing: 0.2px;
-          }
+          .banner-title { font-size: 1.18rem; font-weight: 800; color: #0E2841; }
           .user-pill {
-            display: flex;
-            align-items: center;
-            gap: 9px;
-            background: #F8FAFC;
-            border: 1px solid #CBD5E1;
-            padding: 4px 12px;
-            border-radius: 20px;
-            font-size: 0.82rem;
+            display: flex; align-items: center; gap: 9px;
+            background: #F8FAFC; border: 1px solid #CBD5E1;
+            padding: 4px 12px; border-radius: 20px; font-size: 0.82rem; color: #0E2841;
           }
           .user-avatar {
-            width: 28px;
-            height: 28px;
-            border-radius: 50%;
-            background: #0E2841;
-            color: #FFFFFF;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 800;
-            font-size: 0.76rem;
+            width: 28px; height: 28px; border-radius: 50%;
+            background: #0E2841; color: #FFFFFF;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 800; font-size: 0.76rem;
           }
 
-          /* Barra de abas estilo pasta */
-          .tabs-strip {
-            background: #E2E8F0;
-            border-left: 1px solid #CBD5E1;
-            border-right: 1px solid #CBD5E1;
-            border-bottom: 3px solid #0E2841;
-            padding: 8px 14px 0 14px;
+          /* Botões das abas principais (estilo pasta clara para inativos, navy para ativo) */
+          div.stButton > button {
+            border-radius: 6px !important;
+            font-weight: 700 !important;
+            border: 1px solid #94A3B8 !important;
+            background-color: #F8FAFC !important;
+            color: #0E2841 !important;
+            min-height: 2.35rem !important;
+          }
+          div.stButton > button:hover {
+            background-color: #E2E8F0 !important;
+            border-color: #1560BD !important;
+          }
+          div.stButton > button[kind="primary"] {
+            background-color: #0E2841 !important;
+            border-color: #0E2841 !important;
+            color: #FFFFFF !important;
           }
 
-          /* Painel branco principal */
+          /* Download button */
+          div.stDownloadButton > button {
+            border-radius: 6px !important;
+            font-weight: 700 !important;
+            background-color: #0E2841 !important;
+            border-color: #0E2841 !important;
+            color: #FFFFFF !important;
+          }
+
+          /* File uploader compacto e claro (sem bloco escuro gigante) */
+          [data-testid="stFileUploader"] section {
+            background-color: #FFFFFF !important;
+            border: 1px solid #CBD5E1 !important;
+            border-radius: 6px !important;
+            padding: 6px 10px !important;
+            color: #0E2841 !important;
+          }
+          [data-testid="stFileUploader"] section span,
+          [data-testid="stFileUploader"] section small,
+          [data-testid="stFileUploader"] button {
+            color: #0E2841 !important;
+            background-color: #F1F5F9 !important;
+            border-color: #94A3B8 !important;
+          }
+
           .panel-card {
             background: #FFFFFF;
             border: 1px solid #CBD5E1;
-            border-top: none;
+            border-top: 3px solid #0E2841;
             border-radius: 0 0 8px 8px;
             padding: 16px 22px 22px 22px;
             box-shadow: 0 2px 8px rgba(14,40,65,0.06);
           }
-
           .action-strip {
             background: #F8FAFC;
             border: 1px solid #CBD5E1;
             border-radius: 8px;
             padding: 10px 14px;
-            margin: 10px 0 16px 0;
+            margin: 8px 0 12px 0;
           }
-          .action-strip-title {
-            font-size: 0.84rem;
-            font-weight: 700;
-            color: #334155;
-            margin-bottom: 8px;
-          }
+          .action-strip-title { font-size: 0.84rem; font-weight: 700; color: #0E2841; }
 
-          .sec-title { font-size: 1.06rem; font-weight: 800; color: #0E2841; margin: 6px 0 2px 0; }
+          .sec-title { font-size: 1.06rem; font-weight: 800; color: #0E2841; margin: 10px 0 2px 0; }
           .sec-sub { font-size: 0.82rem; color: #475569; margin-bottom: 12px; }
 
           .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
           .kpi-grid-6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 16px; }
-          .kpi-card {
-            background: #FFFFFF;
-            border: 1px solid #CBD5E1;
-            border-radius: 8px;
-            padding: 12px 14px;
-            box-shadow: 0 1px 2px rgba(14,40,65,0.04);
-          }
-          .kpi-card .k-lbl {
-            font-size: 0.70rem;
-            font-weight: 800;
-            color: #475569;
-            text-transform: uppercase;
-            letter-spacing: 0.3px;
-          }
-          .kpi-card .k-val {
-            font-size: 1.38rem;
-            font-weight: 800;
-            color: #0E2841;
-            margin: 3px 0;
-            line-height: 1.15;
-          }
+          .kpi-card { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 12px 14px; }
+          .kpi-card .k-lbl { font-size: 0.70rem; font-weight: 800; color: #475569; text-transform: uppercase; }
+          .kpi-card .k-val { font-size: 1.38rem; font-weight: 800; color: #0E2841; margin: 3px 0; line-height: 1.15; }
           .kpi-card .k-sub { font-size: 0.77rem; color: #64748B; }
 
           .charts-2col { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; margin-bottom: 18px; }
-          .chart-card {
-            background: #FFFFFF;
-            border: 1px solid #CBD5E1;
-            border-radius: 8px;
-            padding: 15px 17px;
-          }
+          .chart-card { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px; padding: 15px 17px; }
           .chart-title { font-size: 0.92rem; font-weight: 800; color: #0E2841; margin-bottom: 10px; }
           .dist-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 0.80rem; }
           .dist-bar-bg { flex: 1; height: 11px; background: #E2E8F0; border-radius: 6px; overflow: hidden; }
@@ -256,10 +230,7 @@ def _inject_css():
 
           .table-wrap { width: 100%; overflow-x: auto; border: 1px solid #CBD5E1; border-radius: 8px; margin-bottom: 16px; }
           table.afa-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; background: #FFFFFF; }
-          table.afa-table thead th {
-            background: #0E2841; color: #FFFFFF; font-weight: 700; padding: 9px 7px;
-            border: 1px solid #1E3A5F; text-align: center; white-space: nowrap;
-          }
+          table.afa-table thead th { background: #0E2841; color: #FFFFFF; font-weight: 700; padding: 9px 7px; border: 1px solid #1E3A5F; text-align: center; white-space: nowrap; }
           table.afa-table thead th.left { text-align: left; padding-left: 12px; }
           table.afa-table tbody td { padding: 7px; border: 1px solid #CBD5E1; text-align: center; vertical-align: middle; color: #0E2841; }
           table.afa-table tbody tr:nth-child(even) td { background: #F8FAFC; }
@@ -286,17 +257,6 @@ def _inject_css():
           .conv-card { background: #F8FAFC; border: 1px solid #CBD5E1; border-left: 4px solid #1560BD; border-radius: 6px; padding: 10px 14px; margin-bottom: 8px; }
           .conv-meta { font-size: 0.76rem; color: #1560BD; font-weight: 700; margin-bottom: 4px; }
 
-          /* Botões nativos alinhados ao estilo Afaplan */
-          div.stButton > button {
-            border-radius: 6px;
-            font-weight: 700;
-            border: 1px solid #CBD5E1;
-          }
-          div.stButton > button[kind="primary"] {
-            background-color: #0E2841;
-            border-color: #0E2841;
-            color: #FFFFFF;
-          }
           @media (max-width: 1000px) {
             .kpi-grid, .kpi-grid-6 { grid-template-columns: repeat(2, 1fr); }
             .charts-2col { grid-template-columns: 1fr; }
@@ -539,7 +499,7 @@ if st.session_state.user is None:
 user = st.session_state.user
 status_proj = _status_projetos()
 
-c_ban, c_out = st.columns([10, 1])
+c_ban, c_out = st.columns([11, 1])
 with c_ban:
     st.markdown(
         f"""
@@ -560,12 +520,11 @@ with c_ban:
         unsafe_allow_html=True,
     )
 with c_out:
-    st.write("")
+    st.markdown("<div style='padding-top:14px;'></div>", unsafe_allow_html=True)
     if st.button("Sair", use_container_width=True):
         st.session_state.user = None
         st.rerun()
 
-st.markdown('<div class="tabs-strip">', unsafe_allow_html=True)
 dot_2041 = "🟢" if status_proj["2041"] else "🟡"
 dot_2042 = "🟢" if status_proj["2042"] else "🟡"
 dot_2043 = "🟢" if status_proj["2043"] else "🟡"
@@ -587,7 +546,6 @@ for i, (tid, tlbl) in enumerate(tab_defs):
         ):
             st.session_state.active_tab = tid
             st.rerun()
-st.markdown("</div>", unsafe_allow_html=True)
 
 st.markdown('<div class="panel-card">', unsafe_allow_html=True)
 
@@ -641,7 +599,7 @@ if st.session_state.active_tab == "HOME":
         '</div></div>',
         unsafe_allow_html=True,
     )
-    a1, a2, a3, _ = st.columns([2.2, 1.4, 1.4, 4])
+    a1, a2, _ = st.columns([2.4, 2.0, 5.6])
     with a1:
         conn = kpi.get_conn()
         df_conv = pd.read_sql_query("SELECT * FROM conversas_kpi ORDER BY projeto, data_conversa DESC", conn)
@@ -656,55 +614,55 @@ if st.session_state.active_tab == "HOME":
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
     with a2:
-        up_conv = st.file_uploader("Importar Excel (.xlsx)", type=["xlsx"], key="imp_conv_home", label_visibility="collapsed")
-        if up_conv:
-            df_in = pd.read_excel(up_conv)
-            if not df_in.empty and {"projeto", "colaborador", "anotacao"}.issubset(df_in.columns):
-                conn = kpi.get_conn()
-                cur = conn.cursor()
-                for _, r in df_in.iterrows():
-                    cur.execute(
-                        "INSERT INTO conversas_kpi (projeto, colaborador, data_conversa, anotacao, registrado_por, registrado_em) VALUES (?, ?, ?, ?, ?, ?)",
-                        (
-                            str(r["projeto"]),
-                            str(r["colaborador"]),
-                            str(r.get("data_conversa") or date.today().strftime("%Y-%m-%d")),
-                            str(r["anotacao"]),
-                            str(r.get("registrado_por") or user["nome_completo"]),
-                            datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
-                        ),
-                    )
-                conn.commit()
-                conn.close()
-                st.success("Conversas importadas!")
-    with a3:
-        up_rh = st.file_uploader("Importar Base RH (.xlsx)", type=["xlsx"], key="imp_rh_home", label_visibility="collapsed")
-        if up_rh:
-            df_rh = pd.read_excel(up_rh)
-            if not df_rh.empty and {"projeto", "nome"}.issubset(df_rh.columns):
-                conn = kpi.get_conn()
-                cur = conn.cursor()
-                for _, r in df_rh.iterrows():
-                    cur.execute(
-                        """
-                        INSERT INTO colaboradores (projeto, nome, telefone, funcao, disciplina)
-                        VALUES (?, ?, ?, ?, ?)
-                        ON CONFLICT(projeto, nome) DO UPDATE SET
-                            telefone = excluded.telefone,
-                            funcao = excluded.funcao,
-                            disciplina = excluded.disciplina
-                        """,
-                        (
-                            str(r["projeto"]),
-                            str(r["nome"]),
-                            str(r.get("telefone") or ""),
-                            str(r.get("funcao") or ""),
-                            str(r.get("disciplina") or "Projetos"),
-                        ),
-                    )
-                conn.commit()
-                conn.close()
-                st.success("Base RH atualizada!")
+        with st.popover("📥 Importar Conversas / RH (.xlsx)"):
+            up_conv = st.file_uploader("Planilha Conversas (.xlsx)", type=["xlsx"], key="imp_conv_home")
+            if up_conv:
+                df_in = pd.read_excel(up_conv)
+                if not df_in.empty and {"projeto", "colaborador", "anotacao"}.issubset(df_in.columns):
+                    conn = kpi.get_conn()
+                    cur = conn.cursor()
+                    for _, r in df_in.iterrows():
+                        cur.execute(
+                            "INSERT INTO conversas_kpi (projeto, colaborador, data_conversa, anotacao, registrado_por, registrado_em) VALUES (?, ?, ?, ?, ?, ?)",
+                            (
+                                str(r["projeto"]),
+                                str(r["colaborador"]),
+                                str(r.get("data_conversa") or date.today().strftime("%Y-%m-%d")),
+                                str(r["anotacao"]),
+                                str(r.get("registrado_por") or user["nome_completo"]),
+                                datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+                            ),
+                        )
+                    conn.commit()
+                    conn.close()
+                    st.success("Conversas importadas!")
+            up_rh = st.file_uploader("Base RH (.xlsx)", type=["xlsx"], key="imp_rh_home")
+            if up_rh:
+                df_rh = pd.read_excel(up_rh)
+                if not df_rh.empty and {"projeto", "nome"}.issubset(df_rh.columns):
+                    conn = kpi.get_conn()
+                    cur = conn.cursor()
+                    for _, r in df_rh.iterrows():
+                        cur.execute(
+                            """
+                            INSERT INTO colaboradores (projeto, nome, telefone, funcao, disciplina)
+                            VALUES (?, ?, ?, ?, ?)
+                            ON CONFLICT(projeto, nome) DO UPDATE SET
+                                telefone = excluded.telefone,
+                                funcao = excluded.funcao,
+                                disciplina = excluded.disciplina
+                            """,
+                            (
+                                str(r["projeto"]),
+                                str(r["nome"]),
+                                str(r.get("telefone") or ""),
+                                str(r.get("funcao") or ""),
+                                str(r.get("disciplina") or "Projetos"),
+                            ),
+                        )
+                    conn.commit()
+                    conn.close()
+                    st.success("Base RH atualizada!")
 
     st.session_state.home_modo = st.radio(
         "Modo do Panorama",
