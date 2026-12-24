@@ -1,19 +1,24 @@
 # -*- coding: utf-8 -*-
 """
-SISTEMA DE GESTÃO DE KPI — AFAPLAN (STREAMLIT v9 — LAYOUT LIMPO + TODAS AS FUNÇÕES)
+SISTEMA DE GESTÃO DE KPI — AFAPLAN (STREAMLIT — LAYOUT FIDEDIGNO AO ANEXO)
 Projetos: 2041 - PARÁ (PA) | 2042 - AMAPÁ (AP) | 2043 - GOIÁS (GO)
+
+Compatível com Streamlit Community Cloud e VS Code, reaproveitando o motor SQLite,
+regras de feriados, metas, picos, extração e exportação do arquivo em anexo.
 """
 
 import html
 import io
 import os
+import shutil
 import tempfile
-from datetime import date, datetime
+import zipfile
+from datetime import date, datetime, timedelta
 import pandas as pd
 import streamlit as st
 
 try:
-    import sistema_gestao_kpi_afaplan as kpi
+    import sistema_gestao_kpi_afaplan_4 as kpi
 except ImportError:
     import sistema_gestao_kpi_afaplan as kpi
 
@@ -35,11 +40,6 @@ CORES_DISC = {
 @st.cache_resource
 def _bootstrap_db():
     kpi.init_db()
-    if hasattr(kpi, "_init_db_v8"):
-        try:
-            kpi._init_db_v8()
-        except Exception:
-            pass
     return True
 
 
@@ -78,16 +78,6 @@ def _autenticar(username: str, senha: str):
     return dict(row) if row else None
 
 
-def _build_excel_conversas_bytes() -> bytes:
-    conn = kpi.get_conn()
-    df_conv = pd.read_sql_query("SELECT * FROM conversas_kpi ORDER BY projeto, data_conversa DESC", conn)
-    conn.close()
-    buf = io.BytesIO()
-    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
-        df_conv.to_excel(writer, sheet_name="CONVERSAS_ACOES", index=False)
-    return buf.getvalue()
-
-
 def _inject_css():
     st.markdown(
         """
@@ -97,24 +87,17 @@ def _inject_css():
             color: #0E2841 !important;
             font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
           }
-          .block-container {
-            max-width: 1380px !important;
-            padding-top: 0.7rem !important;
-            padding-bottom: 2.5rem !important;
-          }
-          [data-testid="stHeader"], [data-testid="stToolbar"], #MainMenu, footer {
-            display: none !important;
-          }
+          .block-container { max-width: 1360px !important; padding-top: 0.7rem !important; padding-bottom: 2.5rem !important; }
+          [data-testid="stHeader"], [data-testid="stToolbar"], #MainMenu, footer { display: none !important; }
           label, .stRadio label, .stRadio div[role="radiogroup"] label,
           .stRadio div[role="radiogroup"] label p, .stRadio div[role="radiogroup"] label span,
           [data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label {
-            color: #0E2841 !important;
-            font-weight: 700 !important;
+            color: #0E2841 !important; font-weight: 700 !important;
           }
           .top-banner {
             display: flex; align-items: center; justify-content: space-between;
-            background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px;
-            padding: 10px 22px; gap: 12px; flex-wrap: wrap; margin-bottom: 8px;
+            background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 8px 8px 0 0;
+            padding: 10px 22px; gap: 12px; flex-wrap: wrap;
           }
           .brand-area { display: flex; align-items: center; gap: 20px; }
           .banner-title { font-size: 1.16rem; font-weight: 800; color: #0E2841; }
@@ -126,6 +109,10 @@ def _inject_css():
             width: 28px; height: 28px; border-radius: 50%; background: #0E2841; color: #FFFFFF;
             display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.76rem;
           }
+          .main-shell {
+            background: #FFFFFF; border: 1px solid #CBD5E1; border-top: 3px solid #0E2841;
+            border-radius: 0 0 8px 8px; padding: 16px 22px 22px 22px;
+          }
           div.stButton > button, div.stDownloadButton > button {
             border-radius: 6px !important; font-weight: 700 !important;
             border: 1px solid #CBD5E1 !important; background-color: #FFFFFF !important;
@@ -135,13 +122,9 @@ def _inject_css():
             background-color: #0E2841 !important; border-color: #0E2841 !important; color: #FFFFFF !important;
           }
           div.stDownloadButton > button {
-            background-color: #0E2841 !important; border-color: #0E2841 !important; color: #FFFFFF !important;
+            background-color: #1560BD !important; border-color: #1560BD !important; color: #FFFFFF !important;
           }
-          .panel-card {
-            background: #FFFFFF; border: 1px solid #CBD5E1; border-top: 3px solid #0E2841;
-            border-radius: 8px; padding: 16px 22px 22px 22px; margin-top: 6px;
-          }
-          .sec-title { font-size: 1.06rem; font-weight: 800; color: #0E2841; margin: 8px 0 2px 0; }
+          .sec-title { font-size: 1.05rem; font-weight: 800; color: #0E2841; margin: 10px 0 2px 0; }
           .sec-sub { font-size: 0.82rem; color: #475569; margin-bottom: 12px; }
           .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
           .kpi-grid-6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 16px; }
@@ -176,6 +159,7 @@ def _inject_css():
           .ficha-card { background: #F8FAFC; border: 1px solid #CBD5E1; border-left: 5px solid #1560BD; border-radius: 8px; padding: 14px 18px; margin-bottom: 12px; }
           .ind-bar { background: #0E2841; color: #FFFFFF; padding: 9px 15px; border-radius: 8px 8px 0 0; display: flex; justify-content: space-between; font-weight: 700; font-size: 0.92rem; }
           .conv-card { background: #F8FAFC; border: 1px solid #CBD5E1; border-left: 4px solid #1560BD; border-radius: 6px; padding: 10px 14px; margin-bottom: 8px; }
+          .save-box { background: #EFF6FF; border: 2px solid #1560BD; border-radius: 8px; padding: 16px 20px; margin-top: 14px; }
           @media (max-width: 1000px) {
             .kpi-grid, .kpi-grid-6 { grid-template-columns: repeat(2, 1fr); }
             .charts-2col { grid-template-columns: 1fr; }
@@ -313,10 +297,7 @@ def _build_tabela_picos_html(picos, mostrar_origem=False):
     rows = []
     for p in picos:
         pill_cls = "pill-lev" if p.get("origem") == "Levantamento" else f'pill-{p["disciplina"]}'
-        orig_td = ""
-        if mostrar_origem:
-            cor_o = "#0284C7" if p.get("origem") == "Levantamento" else "#1560BD"
-            orig_td = f'<td style="font-weight:700; color:{cor_o};">{html.escape(str(p.get("origem", "")))}</td>'
+        orig_td = f'<td style="font-weight:700; color:{"#0284C7" if p.get("origem")=="Levantamento" else "#1560BD"};">{html.escape(str(p.get("origem","")))}</td>' if mostrar_origem else ""
         rows.append(
             f'<tr>{orig_td}'
             f'<td class="left"><span class="pill {pill_cls}">{html.escape(str(p["badge"]))}</span> <strong>{html.escape(str(p["desc"]))}</strong></td>'
@@ -336,42 +317,26 @@ def _build_tabela_picos_html(picos, mostrar_origem=False):
 
 
 def _build_matriz_semanal_html(sem_data):
-    th_dias = "".join(
-        f'<th>{d["dia"]} ({d["data_curta"]}){"<br>[FER]" if d.get("feriado") else ""}</th>'
-        for d in sem_data["serie_diaria"]
-    )
+    th_dias = "".join(f'<th>{d["dia"]} ({d["data_curta"]}){"<br>[FER]" if d.get("feriado") else ""}</th>' for d in sem_data["serie_diaria"])
     trs = []
     for m in sem_data["matriz"]:
         tds = []
         for c in m["celulas"]:
-            tipo = c["tipo"]
-            if tipo == "FERIADO":
-                tds.append(f'<td class="feriado" title="{html.escape(str(c.get("feriado", "")))}">FERIADO</td>')
-            elif tipo == "SEM_ACAO":
+            if c["tipo"] == "FERIADO":
+                tds.append(f'<td class="feriado" title="{html.escape(str(c.get("feriado","")))}">FERIADO</td>')
+            elif c["tipo"] == "SEM_ACAO":
                 tds.append('<td class="sem-acao">Sem Ação</td>')
-            elif tipo == "FDS":
+            elif c["tipo"] == "FDS":
                 tds.append("<td>-</td>")
             else:
-                itens = "".join(
-                    f'<div><span class="pill {"pill-lev" if t["eh_lev"] else "pill-" + t["disciplina"]}">{html.escape(t["badge"])}</span>'
-                    f'<div style="font-size:0.72rem;">{html.escape(t["metrica"])}</div></div>'
-                    for t in c["tarefas"]
-                )
+                itens = "".join(f'<div><span class="pill {"pill-lev" if t["eh_lev"] else "pill-"+t["disciplina"]}">{html.escape(t["badge"])}</span><div style="font-size:0.72rem;">{html.escape(t["metrica"])}</div></div>' for t in c["tarefas"])
                 tds.append(f'<td>{itens}</td>')
-        if m["dias_ativos"] > 0:
-            col_acao = (
-                f'<td class="acao-ok"><div>{m["dias_ativos"]} dia(s)</div>'
-                f'<div style="font-size:0.72rem; color:#0E2841;">{html.escape(m["origens"])}</div>'
-                f'<div style="font-size:0.74rem; color:#166534;">{html.escape(m["resumo_metrica"])}</div></td>'
-            )
-        else:
-            col_acao = '<td class="sem-acao">Sem Ação</td>'
+        col_acao = (
+            f'<td class="acao-ok"><div>{m["dias_ativos"]} dia(s)</div><div style="font-size:0.72rem;color:#0E2841;">{html.escape(m["origens"])}</div><div style="font-size:0.74rem;color:#166534;">{html.escape(m["resumo_metrica"])}</div></td>'
+            if m["dias_ativos"] > 0 else '<td class="sem-acao">Sem Ação</td>'
+        )
         trs.append(f'<tr><td class="colab-cell">{html.escape(m["colaborador"])}</td>{"".join(tds)}{col_acao}</tr>')
-    return (
-        f'<div class="table-wrap"><table class="afa-table"><thead><tr>'
-        f'<th class="left">Colaborador ({sem_data["projeto"]["uf"]})</th>{th_dias}'
-        f'<th>Ação &amp; Soma Semana<br>(Proj. + Lev.)</th></tr></thead><tbody>{"".join(trs)}</tbody></table></div>'
-    )
+    return f'<div class="table-wrap"><table class="afa-table"><thead><tr><th class="left">Colaborador ({sem_data["projeto"]["uf"]})</th>{th_dias}<th>Ação &amp; Soma Semana<br>(Proj. + Lev.)</th></tr></thead><tbody>{"".join(trs)}</tbody></table></div>'
 
 
 _inject_css()
@@ -385,7 +350,9 @@ if "home_proj" not in st.session_state:
 if "home_modo" not in st.session_state:
     st.session_state.home_modo = "CONSOLIDADO"
 if "sub_tab" not in st.session_state:
-    st.session_state.sub_tab = "SEMANAL"
+    st.session_state.sub_tab = "UPLOAD"
+if "extracao_cache" not in st.session_state:
+    st.session_state.extracao_cache = {}
 if "edit_conv_id" not in st.session_state:
     st.session_state.edit_conv_id = None
 
@@ -430,10 +397,7 @@ with c_ban:
           </div>
           <div class="user-pill">
             <div class="user-avatar">{html.escape(user["iniciais"])}</div>
-            <div>
-              <strong>{html.escape(user["nome_completo"])}</strong>
-              <div style="font-size:0.72rem; color:#64748B;">{html.escape(user["username"])}</div>
-            </div>
+            <div><strong>{html.escape(user["nome_completo"])}</strong><div style="font-size:0.72rem;color:#64748B;">{html.escape(user["username"])}</div></div>
           </div>
         </div>
         """,
@@ -461,7 +425,7 @@ for idx, (tid, tlbl) in enumerate([
             st.session_state.active_tab = tid
             st.rerun()
 
-st.markdown('<div class="panel-card">', unsafe_allow_html=True)
+st.markdown('<div class="main-shell">', unsafe_allow_html=True)
 
 
 def _render_panorama(cod: str, modo: str):
@@ -484,9 +448,9 @@ def _render_panorama(cod: str, modo: str):
         f'<div class="kpi-grid-6">'
         f'<div class="kpi-card"><div class="k-lbl">Dias Trabalhados</div><div class="k-val" style="font-size:1.2rem;">{e["dias_trabalhados"]}</div><div class="k-sub">de {e["dias_corridos"]} corridos</div></div>'
         f'<div class="kpi-card"><div class="k-lbl">Feriados e FDS</div><div class="k-val" style="font-size:1.2rem;">{e["fds_e_feriados"]}</div><div class="k-sub">no período</div></div>'
-        f'<div class="kpi-card"><div class="k-lbl">Dias Sem Atividade</div><div class="k-val" style="font-size:1.2rem; color:#B91C1C;">{e["dias_sem_atividade"]}</div><div class="k-sub">dias úteis parados</div></div>'
-        f'<div class="kpi-card"><div class="k-lbl">Maior Fluxo Diário</div><div class="k-val" style="font-size:1.2rem; color:#2E7D32;">{_fmt_int(e["maior_fluxo"]["qtd"])}</div><div class="k-sub">em {e["maior_fluxo"]["data"]}</div></div>'
-        f'<div class="kpi-card"><div class="k-lbl">Menor Fluxo Diário</div><div class="k-val" style="font-size:1.2rem; color:#C55A11;">{_fmt_int(e["menor_fluxo"]["qtd"])}</div><div class="k-sub">em {e["menor_fluxo"]["data"]}</div></div>'
+        f'<div class="kpi-card"><div class="k-lbl">Dias Sem Atividade</div><div class="k-val" style="font-size:1.2rem;color:#B91C1C;">{e["dias_sem_atividade"]}</div><div class="k-sub">dias úteis parados</div></div>'
+        f'<div class="kpi-card"><div class="k-lbl">Maior Fluxo Diário</div><div class="k-val" style="font-size:1.2rem;color:#2E7D32;">{_fmt_int(e["maior_fluxo"]["qtd"])}</div><div class="k-sub">em {e["maior_fluxo"]["data"]}</div></div>'
+        f'<div class="kpi-card"><div class="k-lbl">Menor Fluxo Diário</div><div class="k-val" style="font-size:1.2rem;color:#C55A11;">{_fmt_int(e["menor_fluxo"]["qtd"])}</div><div class="k-sub">em {e["menor_fluxo"]["data"]}</div></div>'
         f'<div class="kpi-card"><div class="k-lbl">Média Diária Geral</div><div class="k-val" style="font-size:1.2rem;">{_fmt_dec(e["media_dia_geral"],1)}</div><div class="k-sub">entregas / dia ativo</div></div>'
         f'</div>'
         f'<div class="charts-2col">{_build_distribuicao_html(data["bloco"]["distribuicao"])}'
@@ -495,6 +459,8 @@ def _render_panorama(cod: str, modo: str):
         f'{_build_tabela_picos_html(data["picos"], False)}',
         unsafe_allow_html=True,
     )
+    if data.get("semana_atual") and data["semana_atual"].get("loaded"):
+        st.markdown(f'<div class="sec-title">📋 Quadro de Atividades da Semana Atual ({data["semana_atual"]["semana_selecionada"]["label"]})</div>{_build_matriz_semanal_html(data["semana_atual"])}', unsafe_allow_html=True)
 
 
 if st.session_state.active_tab == "HOME":
@@ -503,41 +469,38 @@ if st.session_state.active_tab == "HOME":
         index=["2041", "2042", "2043"].index(st.session_state.home_proj),
         format_func=lambda c: kpi.PROJETOS_CONFIG[c]["nome"],
     )
-    a1, a2, _ = st.columns([2.4, 2.0, 5.6])
-    with a1:
-        st.download_button(
-            "📊 Baixar Excel Conversas & Ações (PA + GO + AP)",
-            data=_build_excel_conversas_bytes(),
-            file_name=f"{date.today().strftime('%Y_%m_%d')}_CONVERSAS_ACOES_EQTL.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        )
-    with a2:
+    conn = kpi.get_conn()
+    df_conv = pd.read_sql_query("SELECT * FROM conversas_kpi ORDER BY projeto, data_conversa DESC", conn)
+    conn.close()
+    buf_c = io.BytesIO()
+    with pd.ExcelWriter(buf_c, engine="openpyxl") as writer:
+        df_conv.to_excel(writer, sheet_name="CONVERSAS_ACOES", index=False)
+    c1, c2, _ = st.columns([2.4, 2.0, 5.6])
+    with c1:
+        st.download_button("📊 Baixar Excel Conversas & Ações (PA + GO + AP)", data=buf_c.getvalue(), file_name=f"{date.today().strftime('%Y_%m_%d')}_CONVERSAS_ACOES_EQTL.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    with c2:
         with st.popover("📥 Importar Conversas / Base RH (.xlsx)"):
-            up_c = st.file_uploader("Conversas (.xlsx)", type=["xlsx"], key="up_c_home")
+            up_c = st.file_uploader("Conversas (.xlsx)", type=["xlsx"], key="hc_up")
             if up_c:
                 df_c = pd.read_excel(up_c)
                 if {"projeto", "colaborador", "anotacao"}.issubset(df_c.columns):
                     conn = kpi.get_conn()
                     cur = conn.cursor()
                     for _, r in df_c.iterrows():
-                        cur.execute(
-                            "INSERT INTO conversas_kpi (projeto, colaborador, data_conversa, anotacao, registrado_por, registrado_em) VALUES (?, ?, ?, ?, ?, ?)",
-                            (str(r["projeto"]), str(r["colaborador"]), str(r.get("data_conversa") or date.today().strftime("%Y-%m-%d")), str(r["anotacao"]), str(r.get("registrado_por") or user["nome_completo"]), datetime.now().strftime("%d/%m/%Y %H:%M:%S")),
-                        )
+                        cur.execute("INSERT INTO conversas_kpi (projeto, colaborador, data_conversa, anotacao, registrado_por, registrado_em) VALUES (?, ?, ?, ?, ?, ?)",
+                                    (str(r["projeto"]), str(r["colaborador"]), str(r.get("data_conversa") or date.today().strftime("%Y-%m-%d")), str(r["anotacao"]), str(r.get("registrado_por") or user["nome_completo"]), datetime.now().strftime("%d/%m/%Y %H:%M:%S")))
                     conn.commit()
                     conn.close()
                     st.success("Conversas importadas!")
-            up_r = st.file_uploader("Base RH (.xlsx)", type=["xlsx"], key="up_r_home")
+            up_r = st.file_uploader("Base RH (.xlsx)", type=["xlsx"], key="hr_up")
             if up_r:
                 df_r = pd.read_excel(up_r)
                 if {"projeto", "nome"}.issubset(df_r.columns):
                     conn = kpi.get_conn()
                     cur = conn.cursor()
                     for _, r in df_r.iterrows():
-                        cur.execute(
-                            "INSERT INTO colaboradores (projeto, nome, telefone, funcao, disciplina) VALUES (?, ?, ?, ?, ?) ON CONFLICT(projeto, nome) DO UPDATE SET telefone=excluded.telefone, funcao=excluded.funcao, disciplina=excluded.disciplina",
-                            (str(r["projeto"]), str(r["nome"]), str(r.get("telefone") or ""), str(r.get("funcao") or ""), str(r.get("disciplina") or "Projetos")),
-                        )
+                        cur.execute("INSERT INTO colaboradores (projeto, nome, telefone, funcao, disciplina) VALUES (?, ?, ?, ?, ?) ON CONFLICT(projeto, nome) DO UPDATE SET telefone=excluded.telefone, funcao=excluded.funcao, disciplina=excluded.disciplina",
+                                    (str(r["projeto"]), str(r["nome"]), str(r.get("telefone") or ""), str(r.get("funcao") or ""), str(r.get("disciplina") or "Projetos")))
                     conn.commit()
                     conn.close()
                     st.success("Base RH atualizada!")
@@ -557,12 +520,7 @@ elif st.session_state.active_tab == "FIN_CONS":
         st.info("Sem dados no SQLite.")
     else:
         df_all = pd.concat(frames, ignore_index=True)
-        st.dataframe(
-            df_all.groupby(["projeto", "disciplina"], as_index=False).agg(
-                Registros=("id", "count"), Projetos=("qtd_projetos", "sum"), Postes=("qtd_postes", "sum"), UCs=("qtd_ucs", "sum"), KM=("qtd_km_amb", "sum")
-            ),
-            use_container_width=True, hide_index=True,
-        )
+        st.dataframe(df_all.groupby(["projeto", "disciplina"], as_index=False).agg(Registros=("id", "count"), Projetos=("qtd_projetos", "sum"), Postes=("qtd_postes", "sum"), UCs=("qtd_ucs", "sum"), KM=("qtd_km_amb", "sum")), use_container_width=True, hide_index=True)
 
 else:
     cod = st.session_state.active_tab
@@ -575,19 +533,109 @@ else:
         ("UPLOAD", "⚙️ UPLOAD, EXTRAÇÃO E BANCO DE DADOS"),
         ("FINANCEIRO", "💰 FINANCEIRO"),
     ]
-    s_cols = st.columns(3)
-    for idx, (sid, slbl) in enumerate(sub_defs):
-        with s_cols[idx % 3]:
-            if st.button(slbl, key=f"sub_{cod}_{sid}", use_container_width=True, type="primary" if st.session_state.sub_tab == sid else "secondary"):
+    row1 = st.columns(4)
+    for i in range(4):
+        sid, slbl = sub_defs[i]
+        with row1[i]:
+            if st.button(slbl, key=f"s_{cod}_{sid}", use_container_width=True, type="primary" if st.session_state.sub_tab == sid else "secondary"):
+                st.session_state.sub_tab = sid
+                st.rerun()
+    row2 = st.columns([1.35, 0.9, 1.75])
+    for i in range(4, 6):
+        sid, slbl = sub_defs[i]
+        with row2[i - 4]:
+            if st.button(slbl, key=f"s_{cod}_{sid}", use_container_width=True, type="primary" if st.session_state.sub_tab == sid else "secondary"):
                 st.session_state.sub_tab = sid
                 st.rerun()
 
     sub = st.session_state.sub_tab
-    if sub == "SEMANAL":
+    if sub == "UPLOAD":
+        st.markdown(f'<div class="sec-title">⚙️ Upload, Extração Unificada ({cod} + Controle de Atividades) e Banco SQLite</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sec-sub">Todos os arquivos são processados em pasta temporária; você escolhe onde salvar no "Salvar como..." do navegador.</div>', unsafe_allow_html=True)
+
+        p_cols = st.columns(6)
+        proc_flags = {}
+        for idx_f, lbl_f in enumerate(["Projetos", "Fiscalização", "Ambiental", "SMC", "Controle Qui-Qua", "PDF/JPEG"]):
+            with p_cols[idx_f]:
+                proc_flags[lbl_f] = st.checkbox(lbl_f, value=True, key=f"pf_{cod}_{lbl_f}")
+        dt_ref = st.date_input("Data Ref.", value=date.today(), key=f"dtref_{cod}")
+
+        raiz_files = {}
+        r_cols = st.columns(2)
+        for i, disc in enumerate(kpi.DISCIPLINAS_PADRAO):
+            if disc == "SMC" and not cfg["tem_smc"]:
+                continue
+            with r_cols[i % 2]:
+                f_up = st.file_uploader(f"Raiz — {disc} (.xlsx/.xlsm)", type=["xlsx", "xlsm"], key=f"rz_{cod}_{disc}")
+                if f_up:
+                    raiz_files[disc] = f_up
+        base_files = st.file_uploader("Arquivos Base de Extração (.xlsx, .xlsm, .csv)", type=["xlsx", "xlsm", "csv"], accept_multiple_files=True, key=f"bs_{cod}")
+        opt_files = st.file_uploader("Opcionais (data.xlsx / PAINEL DE DADOS / Logos)", type=["xlsx", "png", "jpg", "jpeg"], accept_multiple_files=True, key=f"op_{cod}")
+
+        b1, b2 = st.columns(2)
+        with b1:
+            if st.button(f"🚀 Processar Extração Oficial ({cod} + Controle)", type="primary", use_container_width=True, key=f"ext_{cod}"):
+                regs = []
+                with tempfile.TemporaryDirectory() as td:
+                    for bf in base_files or []:
+                        p_tmp = os.path.join(td, bf.name)
+                        with open(p_tmp, "wb") as out:
+                            out.write(bf.getbuffer())
+                        regs.extend(kpi._ler_planilha_generica(p_tmp, cod))
+                    for disc, rf in raiz_files.items():
+                        p_tmp = os.path.join(td, f"{disc}_{rf.name}")
+                        with open(p_tmp, "wb") as out:
+                            out.write(rf.getbuffer())
+                        if not regs:
+                            regs.extend(kpi._ler_planilha_generica(p_tmp, cod, disc_hint=disc))
+                if not regs:
+                    regs = kpi._gerar_dados_simulados(cod)
+                df_ext = pd.DataFrame(regs)
+                st.session_state.extracao_cache[cod] = {"regs": regs, "df": df_ext, "dt_ref": dt_ref.strftime("%Y_%m_%d")}
+                st.success(f"Extração concluída: {len(regs)} registro(s).")
+        with b2:
+            if st.button(f"🧪 Simular Extração de Teste ({cod})", use_container_width=True, key=f"sim_{cod}"):
+                regs = kpi._gerar_dados_simulados(cod)
+                df_ext = pd.DataFrame(regs)
+                st.session_state.extracao_cache[cod] = {"regs": regs, "df": df_ext, "dt_ref": dt_ref.strftime("%Y_%m_%d")}
+                st.success(f"Simulação concluída: {len(regs)} registro(s).")
+
+        cache_e = st.session_state.extracao_cache.get(cod)
+        if cache_e and not cache_e["df"].empty:
+            df_e = cache_e["df"]
+            st.markdown('<div class="save-box"><h4>💾 Gravação no Banco SQLite &amp; Downloads</h4>', unsafe_allow_html=True)
+            if st.button("💾 Enviar e Gravar Dados no Banco de Dados Interno (SQLite)", type="primary", key=f"save_db_{cod}"):
+                n = kpi.salvar_lote_atividades(cod, cache_e["regs"], limpar_projeto=True)
+                st.success(f"{n} registro(s) gravado(s) no SQLite!")
+                st.rerun()
+
+            d_cols = st.columns(3)
+            with d_cols[0]:
+                buf_x = io.BytesIO()
+                with pd.ExcelWriter(buf_x, engine="openpyxl") as writer:
+                    df_e.to_excel(writer, sheet_name="BASE_EXTRAIDA", index=False)
+                st.download_button("⬇️ Baixar Base Extraída (.xlsx)", data=buf_x.getvalue(), file_name=f"{cache_e['dt_ref']}_BASE_{cod}_{cfg['uf']}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            with d_cols[1]:
+                with tempfile.TemporaryDirectory() as td:
+                    jpg_p = os.path.join(td, "resumo.jpg")
+                    if kpi._gerar_imagem_resumo_jpeg(cod, df_e, jpg_p, "Resumo KPI"):
+                        with open(jpg_p, "rb") as f_j:
+                            st.download_button("🖼️ Baixar Imagem JPEG", data=f_j.read(), file_name=f"{cache_e['dt_ref']}_GRAFICO_{cod}_{cfg['uf']}.jpg", mime="image/jpeg")
+            with d_cols[2]:
+                with tempfile.TemporaryDirectory() as td:
+                    jpg_p = os.path.join(td, "resumo.jpg")
+                    pdf_p = os.path.join(td, "rel.pdf")
+                    kpi._gerar_imagem_resumo_jpeg(cod, df_e, jpg_p, "Resumo KPI")
+                    if kpi._gerar_pdf_relatorio(cod, df_e, pdf_p, "Semanal", caminho_img=jpg_p):
+                        with open(pdf_p, "rb") as f_p:
+                            st.download_button("📄 Baixar PDF Semanal", data=f_p.read(), file_name=f"{cache_e['dt_ref']}_RELATORIO_SEMANAL_{cod}_{cfg['uf']}.pdf", mime="application/pdf")
+            st.markdown("</div>", unsafe_allow_html=True)
+
+    elif sub == "SEMANAL":
         modo = st.radio("Visualização", ["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"], horizontal=True, key=f"sm_{cod}")
         base = kpi.montar_gestao_semanal(cod, modo=modo)
         if not base.get("loaded"):
-            st.warning("Sem dados registrados para este projeto.")
+            st.warning("Sem dados registrados para este projeto. Use a aba UPLOAD, EXTRAÇÃO E BANCO DE DADOS.")
         else:
             sems = base["semanas_disponiveis"]
             sel_lbl = st.selectbox("Semana (Quinta a Quarta)", [s["label"] for s in sems], key=f"ss_{cod}")
@@ -602,7 +650,7 @@ else:
                 f'<div class="kpi-card"><div class="k-lbl">Volume Total de Produção</div><div class="k-val" style="font-size:1.15rem;">{_fmt_int(k["vol_proj"])} Proj. • {_fmt_int(k["vol_postes"])} Postes</div><div class="k-sub">SMC: {_fmt_int(k["smc_proj"])} Proj. • {_fmt_int(k["smc_ucs"])} UCs</div></div>'
                 f'</div>'
                 f'<div class="charts-2col">{_build_distribuicao_html(data["bloco"]["distribuicao"])}'
-                f'<div style="display:flex; flex-direction:column; gap:14px;">'
+                f'<div style="display:flex;flex-direction:column;gap:14px;">'
                 f'<div class="chart-card"><div class="chart-title">Aproveitamento Diário de Atividades (Qui a Qua)</div>{_build_line_svg(data["serie_diaria"], data["feriados_semana"])}</div>'
                 f'<div class="chart-card"><div class="chart-title">Aproveitamento vs Meta Diária do Contrato</div>{_build_metas_svg(data["bloco"]["metas_vs_real"])}</div>'
                 f'</div></div>'
@@ -642,86 +690,59 @@ else:
             )
             if data.get("atividades_periodo"):
                 st.dataframe(pd.DataFrame(data["atividades_periodo"]), use_container_width=True, hide_index=True)
-            with st.form(f"fc_{cod}"):
-                dt_c = st.date_input("Data da Conversa", value=date.today())
-                txt_c = st.text_area("Justificativa / Alinhamento")
-                if st.form_submit_button("💾 Salvar Conversa", type="primary") and txt_c.strip():
-                    conn = kpi.get_conn()
-                    cur = conn.cursor()
-                    cur.execute("INSERT INTO conversas_kpi (projeto, colaborador, data_conversa, anotacao, registrado_por, registrado_em) VALUES (?, ?, ?, ?, ?, ?)",
-                                (cod, colab, dt_c.strftime("%Y-%m-%d"), txt_c.strip(), user["nome_completo"], datetime.now().strftime("%d/%m/%Y %H:%M:%S")))
-                    conn.commit()
-                    conn.close()
-                    st.rerun()
-            for cv in data.get("conversas", []):
-                c_txt, c_del = st.columns([9, 1])
-                with c_txt:
-                    st.markdown(f'<div class="conv-card"><div style="font-size:0.76rem;font-weight:700;color:#1560BD;">📅 {cv["data_conversa"]} | {html.escape(cv["registrado_por"])} ({cv["registrado_em"]})</div><div>{html.escape(cv["anotacao"])}</div></div>', unsafe_allow_html=True)
-                with c_del:
-                    if st.button("🗑️", key=f"del_{cod}_{cv['id']}"):
+
+            c_new, c_hist = st.columns([1, 1.25])
+            with c_new:
+                with st.form(f"fc_{cod}"):
+                    dt_c = st.date_input("Data da Conversa", value=date.today())
+                    txt_c = st.text_area("Justificativa / Alinhamento")
+                    if st.form_submit_button("💾 Salvar Conversa", type="primary") and txt_c.strip():
                         conn = kpi.get_conn()
                         cur = conn.cursor()
-                        cur.execute("DELETE FROM conversas_kpi WHERE id = ?", (cv["id"],))
+                        cur.execute("INSERT INTO conversas_kpi (projeto, colaborador, data_conversa, anotacao, registrado_por, registrado_em) VALUES (?, ?, ?, ?, ?, ?)",
+                                    (cod, colab, dt_c.strftime("%Y-%m-%d"), txt_c.strip(), user["nome_completo"], datetime.now().strftime("%d/%m/%Y %H:%M:%S")))
                         conn.commit()
                         conn.close()
                         st.rerun()
+            with c_hist:
+                for cv in data.get("conversas", []):
+                    c_txt, c_ed, c_del = st.columns([7, 1, 1])
+                    with c_txt:
+                        st.markdown(f'<div class="conv-card"><div style="font-size:0.76rem;font-weight:700;color:#1560BD;">📅 {cv["data_conversa"]} | {html.escape(cv["registrado_por"])} ({cv["registrado_em"]})</div><div>{html.escape(cv["anotacao"])}</div></div>', unsafe_allow_html=True)
+                    with c_ed:
+                        if st.button("✏️", key=f"ed_{cod}_{cv['id']}"):
+                            st.session_state.edit_conv_id = cv["id"]
+                            st.rerun()
+                    with c_del:
+                        if st.button("🗑️", key=f"del_{cod}_{cv['id']}"):
+                            conn = kpi.get_conn()
+                            cur = conn.cursor()
+                            cur.execute("DELETE FROM conversas_kpi WHERE id = ?", (cv["id"],))
+                            conn.commit()
+                            conn.close()
+                            st.rerun()
+                    if st.session_state.edit_conv_id == cv["id"]:
+                        with st.form(f"fed_{cv['id']}"):
+                            nt = st.text_area("Editar anotação", value=cv["anotacao"])
+                            if st.form_submit_button("Salvar"):
+                                conn = kpi.get_conn()
+                                cur = conn.cursor()
+                                cur.execute("UPDATE conversas_kpi SET anotacao=?, editado_em=? WHERE id=?", (nt.strip(), datetime.now().strftime("%d/%m/%Y %H:%M:%S"), cv["id"]))
+                                conn.commit()
+                                conn.close()
+                                st.session_state.edit_conv_id = None
+                                st.rerun()
 
     elif sub == "GRUPO":
         df_g = kpi.carregar_df_projeto(cod)
         if df_g.empty:
-            st.info("Sem atividades para ações do grupo.")
+            st.info("Sem atividades.")
         else:
             st.dataframe(df_g.groupby(["disciplina", "item_contrato"], as_index=False).agg(Registros=("id", "count"), Projetos=("qtd_projetos", "sum"), Postes=("qtd_postes", "sum"), UCs=("qtd_ucs", "sum"), KM=("qtd_km_amb", "sum")), use_container_width=True, hide_index=True)
 
     elif sub == "PANORAMA":
         modo_p = st.radio("Modo", ["CONSOLIDADO", "PRODUCAO", "LEVANTAMENTO"], horizontal=True, key=f"pm_{cod}")
         _render_panorama(cod, modo_p)
-
-    elif sub == "UPLOAD":
-        st.markdown(f'<div class="sec-title">⚙️ Upload, Extração e Banco de Dados — {cfg["nome"]}</div>', unsafe_allow_html=True)
-        raiz_files = {}
-        r_cols = st.columns(2)
-        for i, disc in enumerate(kpi.DISCIPLINAS_PADRAO):
-            if disc == "SMC" and not cfg["tem_smc"]:
-                continue
-            with r_cols[i % 2]:
-                f_up = st.file_uploader(f"Raiz — {disc} (.xlsx/.xlsm)", type=["xlsx", "xlsm"], key=f"rz_{cod}_{disc}")
-                if f_up:
-                    raiz_files[disc] = f_up
-        base_files = st.file_uploader("Arquivos Base (.xlsx, .xlsm, .csv)", type=["xlsx", "xlsm", "csv"], accept_multiple_files=True, key=f"bs_{cod}")
-        b1, b2 = st.columns(2)
-        with b1:
-            if st.button("🚀 Processar e Gravar no SQLite", type="primary", use_container_width=True, key=f"proc_{cod}"):
-                regs = []
-                with tempfile.TemporaryDirectory() as td:
-                    for bf in base_files or []:
-                        p_tmp = os.path.join(td, bf.name)
-                        with open(p_tmp, "wb") as out:
-                            out.write(bf.getbuffer())
-                        regs.extend(kpi._ler_planilha_generica(p_tmp, cod))
-                    for disc, rf in raiz_files.items():
-                        p_tmp = os.path.join(td, f"{disc}_{rf.name}")
-                        with open(p_tmp, "wb") as out:
-                            out.write(rf.getbuffer())
-                        if not regs:
-                            regs.extend(kpi._ler_planilha_generica(p_tmp, cod, disc_hint=disc))
-                if not regs:
-                    regs = kpi._gerar_dados_simulados(cod)
-                n = kpi.salvar_lote_atividades(cod, regs, limpar_projeto=True)
-                st.success(f"{n} registro(s) gravado(s).")
-                st.rerun()
-        with b2:
-            if st.button("🧪 Simular Extração", use_container_width=True, key=f"sim_{cod}"):
-                regs = kpi._gerar_dados_simulados(cod)
-                n = kpi.salvar_lote_atividades(cod, regs, limpar_projeto=True)
-                st.success(f"{n} registro(s) simulados gravados.")
-                st.rerun()
-        df_dl = kpi.carregar_df_projeto(cod)
-        if not df_dl.empty:
-            buf_xlsx = io.BytesIO()
-            with pd.ExcelWriter(buf_xlsx, engine="openpyxl") as writer:
-                df_dl.drop(columns=["data_dt"], errors="ignore").to_excel(writer, sheet_name="BASE_ATIVIDADES", index=False)
-            st.download_button(f"⬇️ Baixar Base Consolidada {cfg['nome']} (.xlsx)", data=buf_xlsx.getvalue(), file_name=f"{date.today().strftime('%Y_%m_%d')}_BASE_{cod}_{cfg['uf']}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
     elif sub == "FINANCEIRO":
         df_f = kpi.carregar_df_projeto(cod)
